@@ -17,14 +17,17 @@ reload_fw4_memory() {
 boot() {
 	(
 		config_load kwall_server
-		config_get start_delay global start_delay 90
+		config_get start_delay global start_delay ""
+		if [ -z "$start_delay" ]; then
+			start_delay=$(uci -q get kwall_server.@global[0].start_delay 2>/dev/null)
+		fi
 		case "$start_delay" in
 			''|*[!0-9]*) start_delay=90 ;;
 			*) [ "$start_delay" -le 600 ] 2>/dev/null || start_delay=90 ;;
 		esac
 		[ "$start_delay" -gt 0 ] && sleep "$start_delay"
 		/etc/init.d/kwall_server start
-	) >/dev/null 2>&1 &
+	) </dev/null >/dev/null 2>&1 &
 }
 
 start_service() {
@@ -43,14 +46,9 @@ start_service() {
 		[ -n "$id" ] && [ -n "$bin_dst" ] && [ -n "$subcmd" ] || continue
 
 		procd_open_instance "$id"
-		if [ -n "$log_path" ] && [ "$subcmd" = "${subcmd#run -c }" ]; then
-			# Non-sing-box binary (e.g. Hysteria2) without native file logger: append safely via O_APPEND exec
-			procd_set_param command /bin/sh -c "exec \"$bin_dst\" $subcmd >>\"$log_path\" 2>&1"
-		else
-			# Sing-Box already writes log.output natively or runs silent
-			# shellcheck disable=SC2086
-			procd_set_param command "$bin_dst" $subcmd
-		fi
+		# Sing-Box writes log.output natively or runs silent
+		# shellcheck disable=SC2086
+		procd_set_param command "$bin_dst" $subcmd
 		procd_set_param respawn 3600 5 5
 		procd_set_param limits nofile="65535 65535"
 
@@ -83,11 +81,6 @@ stop_service() {
 		/usr/bin/lua /usr/lib/lua/luci/kwall/server_app.lua cleanup 9>&- >/dev/null 2>&1 || true
 	) 9>/var/lock/kwall_server.lock
 	( sleep 1; reload_fw4_memory ) </dev/null >/dev/null 2>&1 &
-}
-
-reload_service() {
-	stop
-	start
 }
 
 service_triggers() {

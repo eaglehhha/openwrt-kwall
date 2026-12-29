@@ -175,10 +175,6 @@ local function build_common(node)
 	if net == "raw" then net = "tcp" end
 	o.transport.type = net
 
-	local function get_first(v)
-		if type(v) == "table" then return v[1] end
-		return v
-	end
 	local function join_list(v)
 		if type(v) == "table" then
 			local res = {}
@@ -452,7 +448,7 @@ local function encode_vmess(node)
 		scy = node.cipher,
 		type = o.transport.headerType or "none",
 		host = o.transport.host or "",
-		path = urlencode(o.transport.path or ""),
+		path = o.transport.path or "",
 		tls = o.tls.security == "tls" and "tls" or "",
 		sni = o.tls.sni,
 		alpn = o.tls.alpn,
@@ -481,7 +477,7 @@ local function encode_vmess(node)
 	}
 
 	if o.transport.type == "grpc" then
-		obj.path = urlencode(o.transport.serviceName or "")
+		obj.path = o.transport.serviceName or ""
 	end
 
 	return 0, "vmess://" .. base64(json.stringify(obj))
@@ -708,6 +704,7 @@ local function encode_anytls(node)
 	add_param(p, "fp", o.tls.fp)
 	add_param(p, "ech", o.tls.ech)
 	add_param(p, "pcs", o.tls.pcs)
+	add_param(p, "spki", o.tls.spki)
 	add_param(p, "vcn", o.tls.vcn)
 	add_param(p, "insecure", o.tls.insecure)
 
@@ -1005,15 +1002,6 @@ local function encode_node(node)
 		end
 		if type(ifc) == "string" and ifc ~= "" then
 			extra_q[#extra_q + 1] = "iface=" .. urlencode(ifc)
-		end
-		if node.udp == false then
-			extra_q[#extra_q + 1] = "no_udp=1"
-		end
-		if node.udp == false then
-			extra_q[#extra_q + 1] = "no_udp=1"
-		end
-		if node.udp == false then
-			extra_q[#extra_q + 1] = "no_udp=1"
 		end
 		if node.udp == false then
 			extra_q[#extra_q + 1] = "no_udp=1"
@@ -2053,7 +2041,6 @@ local function match_clash_regex_filter(name, pattern_str)
 	return false
 end
 
-local SHARE_URI_PREFIX_PAT = "^[%s]*(vmess|vless|trojan|ss|hysteria2|hy2|hysteria|tuic|anytls|wireguard|wg|socks|socks5|http|https|snell|naive%+https)://"
 local function looks_like_share_uris(txt)
 	local first = txt:match("^[^\r\n]+") or ""
 	local scheme = first:lower():match("^%s*([%w%+%-]+)://")
@@ -2526,7 +2513,7 @@ local function _parse_surge_proxy_line(name, rhs, wg_sections, push_skip)
 		end
 		local obfs_pw = kv["gecko-password"] or kv["salamander-password"]
 		if obfs_pw and obfs_pw ~= "" then
-			node.obfs = "salamander"
+			node.obfs = kv["gecko-password"] and "gecko" or "salamander"
 			node["obfs-password"] = obfs_pw
 		end
 	elseif proto == "tuic-v5" or proto == "tuic" then
