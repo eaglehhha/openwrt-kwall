@@ -982,11 +982,14 @@ html[data-pw-dark="1"] .pw-fo-sc-num.tier-bad  { color: #f87171; }
 	document.addEventListener("DOMContentLoaded", function() {
 		syncViewModeUI();
 		pollStatus();
-		setInterval(function() {
+		var _pwFoTimer = setInterval(function() {
 			if (document.visibilityState !== "hidden" && isFailoverTabVisible()) {
 				pollStatus();
 			}
 		}, 5000);
+		window.addEventListener("pagehide", function() {
+			if (_pwFoTimer) { clearInterval(_pwFoTimer); _pwFoTimer = null; }
+		});
 		document.addEventListener("click", function(e) {
 			const li = e.target && e.target.closest && e.target.closest(".cbi-tab, .cbi-tab-disabled");
 			if (li) {

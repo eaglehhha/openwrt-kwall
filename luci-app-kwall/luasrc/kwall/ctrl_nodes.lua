@@ -3380,7 +3380,7 @@ local function sub_retry_via_proxy()
 	end
 	uci_set(sid, "access_mode", "proxy")
 	persist_uci_without_procd_reload()
-	luci.sys.call(string.format("lua /usr/share/kwall/subscribe.lua start %s manual >/dev/null 2>&1 &", util.shellquote(sid)))
+	luci.sys.call(string.format("(lua /usr/share/kwall/subscribe.lua start %s manual) </dev/null >/dev/null 2>&1 &", util.shellquote(sid)))
 	http_write_json({ ok = true, section = sid, access_mode = "proxy" })
 end
 

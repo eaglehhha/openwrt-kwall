@@ -2783,7 +2783,10 @@ end
 				if (!document.hidden) pwRunIndexStatusPoll();
 			});
 			setTimeout(pwRunIndexStatusPoll, 40);
-			setInterval(pwRunIndexStatusPoll, 5000);
+			var _pwIdxTimer = setInterval(pwRunIndexStatusPoll, 5000);
+			window.addEventListener("pagehide", function() {
+				if (_pwIdxTimer) { clearInterval(_pwIdxTimer); _pwIdxTimer = null; }
+			});
 			function formatByteRate(bps) {
 				var n = Number(bps) || 0;
 				if (n < 1024) return Math.round(n) + " B/s";

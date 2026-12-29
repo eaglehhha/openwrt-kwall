@@ -572,7 +572,13 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 			if (delBtn) delBtn.style.display = drCurrentId ? "" : "none";
 			const topWrap = document.getElementById("pw_dr_top_wrap");
 			if (topWrap) topWrap.style.display = drCurrentId ? "none" : "inline-flex";
-			document.getElementById("pw_dr_place_top").checked = !!focusDevice;
+			document.getElementById("pw_dr_place_top").checked = !drCurrentId;
+			const rsSearchInp = document.getElementById("pw_dr_rs_search");
+			if (rsSearchInp) rsSearchInp.value = "";
+			const dLintBox = document.getElementById("pw_dr_domains_lint");
+			if (dLintBox) { dLintBox.innerHTML = ""; dLintBox.style.display = "none"; }
+			const iLintBox = document.getElementById("pw_dr_ips_lint");
+			if (iLintBox) { iLintBox.innerHTML = ""; iLintBox.style.display = "none"; }
 
 			const fullLink = document.getElementById("pw_dr_full_link");
 			if (fullLink) {
@@ -613,6 +619,8 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 				window.pwRefreshDeviceChipHighlights();
 				if (focusDevice) {
 					document.getElementById("pw_dr_sources").focus();
+				} else if (!drCurrentId) {
+					document.getElementById("pw_dr_remarks").focus();
 				}
 			});
 
@@ -1056,6 +1064,24 @@ html[data-pw-dark="1"] .pw-drawer-panel {
 
 		function injectRuleActionButtons(tbl) {
 			if (!tbl) return;
+			const secRoot = (tbl.closest && tbl.closest(".cbi-section")) || tbl;
+			const createWrap = tbl.querySelector(".cbi-section-create") || (secRoot && secRoot.querySelector && secRoot.querySelector(".cbi-section-create"));
+			if (createWrap && !createWrap.querySelector(".pw-quick-add-shunt")) {
+				const addBtn = createWrap.querySelector('.cbi-button-add:not(.pw-quick-add-shunt), input[name^="cbi.cts."], button[name^="cbi.cts."]');
+				if (addBtn && addBtn.parentNode) {
+					const qAddBtn = document.createElement("input");
+					qAddBtn.type = "button";
+					qAddBtn.className = "btn cbi-button cbi-button-action pw-quick-add-shunt";
+					qAddBtn.value = "<%:Quick Add%>";
+					qAddBtn.title = "<%:Open the in-place drawer to add a shunt rule without leaving this page%>";
+					qAddBtn.style.marginRight = "8px";
+					qAddBtn.addEventListener("click", function(ev) {
+						if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+						window.pwOpenShuntDrawer("__new__", false);
+					});
+					addBtn.parentNode.insertBefore(qAddBtn, addBtn);
+				}
+			}
 			tbl.querySelectorAll("tr.cbi-section-table-row").forEach(function(row) {
 				if (!row.id) return;
 				const sid = row.id.replace("cbi-<%=config%>-", "");

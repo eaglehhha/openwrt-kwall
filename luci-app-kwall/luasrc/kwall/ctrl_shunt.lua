@@ -149,18 +149,49 @@ local function init_simple_shunt_presets()
 				if dl_id then new_order[#new_order + 1] = dl_id end
 				if px_id then new_order[#new_order + 1] = px_id end
 			end
+			local base_idx = nil
+			uci_foreach("simple_shunt_rule", function(r)
+				local ri = tonumber(r[".index"])
+				if ri and (not base_idx or ri < base_idx) then base_idx = ri end
+			end)
+			base_idx = base_idx or 0
 			for idx, oid in ipairs(new_order) do
-				pcall(function() uci:reorder(c_config, oid, idx - 1) end)
+				pcall(function() uci:reorder(c_config, oid, base_idx + idx - 1) end)
 			end
 		end
 	elseif mode == "replace_scenario" then
 		simple_util.sync_presets_for_scenario(api.is_returnhome_mode() and "returnhome" or "outbound", true)
 	else
-		local presets = (mode == "missing") and simple_util.get_missing_default_presets() or simple_util.get_active_scenario_presets()
+		local active_presets = simple_util.get_active_scenario_presets()
+		local presets = (mode == "missing") and simple_util.get_missing_default_presets() or active_presets
 		local existing_remarks = {}
+		local pre_order = {}
+		local pre_has_source = {}
+		local existing_preset_sid = {}
+		local preset_by_id, preset_by_rmk, preset_rank = {}, {}, {}
+		for idx, p in ipairs(active_presets) do
+			preset_rank[p.id] = idx
+			preset_by_id[p.id] = p.id
+			preset_by_rmk[p.remarks] = p.id
+			if type(p.alt_remarks) == "table" then
+				for _, ar in ipairs(p.alt_remarks) do preset_by_rmk[ar] = p.id end
+			end
+		end
+		local base_idx = nil
 		uci_foreach("simple_shunt_rule", function(r)
+			local sid = r[".name"]
+			local ri = tonumber(r[".index"])
+			if ri and (not base_idx or ri < base_idx) then base_idx = ri end
+			pre_order[#pre_order + 1] = sid
+			if r.sources and ((type(r.sources) == "table" and #r.sources > 0) or tostring(r.sources):match("%S") ~= nil) then
+				pre_has_source[sid] = true
+			end
 			if r.remarks and r.remarks ~= "" then
 				existing_remarks[r.remarks] = true
+			end
+			local pid = preset_by_id[sid] or (r.remarks and preset_by_rmk[r.remarks]) or nil
+			if pid and not existing_preset_sid[pid] then
+				existing_preset_sid[pid] = sid
 			end
 		end)
 
@@ -182,11 +213,55 @@ local function init_simple_shunt_presets()
 			end
 		end
 
+		local added_list = {}
 		for _, p in ipairs(presets) do
-			if not existing_remarks[p.remarks] then
+			local has_alt = false
+			if type(p.alt_remarks) == "table" then
+				for _, ar in ipairs(p.alt_remarks) do
+					if existing_remarks[ar] then has_alt = true; break end
+				end
+			end
+			if not existing_remarks[p.remarks] and not has_alt then
 				local uid = alloc_uid(p.id)
 				simple_util.write_preset_rule(uci, c_config, uid, p)
 				existing_remarks[p.remarks] = true
+				added_list[#added_list + 1] = { pid = p.id, uid = uid, rank = preset_rank[p.id] or 999 }
+			end
+		end
+
+		-- Slot newly completed built-in presets into canonical priority order so rules like spl_adblock stay above spl_direct/spl_proxy
+		if mode == "missing" and #pre_order > 0 and #added_list > 0 then
+			local cur_order = {}
+			for _, sid in ipairs(pre_order) do cur_order[#cur_order + 1] = sid end
+			local sid_to_rank = {}
+			for pid, sid in pairs(existing_preset_sid) do
+				sid_to_rank[sid] = preset_rank[pid]
+			end
+			for _, item in ipairs(added_list) do
+				local insert_pos = nil
+				for idx, sid in ipairs(cur_order) do
+					local rk = sid_to_rank[sid]
+					if rk and rk > item.rank then
+						insert_pos = idx
+						break
+					end
+				end
+				if not insert_pos then
+					if item.pid == "spl_adblock" or item.pid == "spl_rh_lan" then
+						insert_pos = 1
+						while insert_pos <= #cur_order and pre_has_source[cur_order[insert_pos]] do
+							insert_pos = insert_pos + 1
+						end
+					else
+						insert_pos = #cur_order + 1
+					end
+				end
+				table.insert(cur_order, insert_pos, item.uid)
+				sid_to_rank[item.uid] = item.rank
+			end
+			base_idx = base_idx or 0
+			for idx, oid in ipairs(cur_order) do
+				pcall(function() uci:reorder(c_config, oid, base_idx + idx - 1) end)
 			end
 		end
 	end
@@ -1358,6 +1433,7 @@ local function lan_device_save()
 		local rem = persist_uci_without_procd_reload()
 		if not existed_rid and first_rule_idx then
 			api.sh_uci_reorder(c_config, rid, first_rule_idx, true)
+			pcall(function() uci:load(c_config) end)
 		end
 		hot_reload_kernel_lan_acl(false)
 		local hot_ok = existed_rid and api.try_hot_reload() or false
@@ -1525,6 +1601,16 @@ local function shunt_rule_save()
 	end
 
 	local first_rule_idx = get_shunt_rule_anchor_indices(rid)
+	local catchall_rule_idx = nil
+	uci_foreach("simple_shunt_rule", function(r)
+		local sname = r[".name"]
+		if sname ~= rid and (sname == "spl_proxy" or sname == "spl_rh_cn") then
+			local idx = tonumber(r[".index"])
+			if idx and (not catchall_rule_idx or idx < catchall_rule_idx) then
+				catchall_rule_idx = idx
+			end
+		end
+	end)
 	local is_new = false
 	if rid == "" then
 		is_new = true
@@ -1686,9 +1772,12 @@ local function shunt_rule_save()
 	if net_v ~= "" and net_v ~= "tcp,udp" then uci_set(rid, "network", net_v) else uci_del(rid, "network") end
 
 	local rem_changes = persist_uci_without_procd_reload()
-	if is_new and payload.place_top and first_rule_idx then
-		api.sh_uci_reorder(c_config, rid, first_rule_idx, true)
-		pcall(function() uci:load(c_config) end)
+	if is_new then
+		local target_idx = (payload.place_top and first_rule_idx) or ((not payload.place_top) and catchall_rule_idx) or nil
+		if target_idx then
+			api.sh_uci_reorder(c_config, rid, target_idx, true)
+			pcall(function() uci:load(c_config) end)
+		end
 	end
 	if kernel_reconciled then
 		hot_reload_kernel_lan_acl(not payload.apply)

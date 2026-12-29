@@ -359,7 +359,7 @@ s2.anonymous = true
 s2.addremove = true
 s2.extedit = api.url("simple_shunt_rules", "%s") .. "?" .. from_query
 
-local desc_html = translate("Rules are matched from top to bottom (drag ⠿ to reorder). Click a rule name or Quick Edit to configure rule sets, LAN devices, domains, and IPs in place.")
+local desc_html = translate("Rules are matched from top to bottom (drag ⠿ to reorder). Click a rule name, Quick Edit, or Quick Add to configure rule sets, LAN devices, domains, and IPs in place.")
 if rule_count == 0 then
 	local preset_url = string.format("%s?%s", api.url("init_simple_shunt_presets"), from_query)
 	local load_lbl = is_returnhome and translate("Load Return-to-China Presets") or translate("Load Common Rule Presets")
@@ -448,10 +448,23 @@ s2.create = function(self, section)
 		default_rmk = base_title .. " " .. tostring(idx)
 	end
 
+	local catchall_idx = nil
+	m:foreach("simple_shunt_rule", function(r)
+		local sname = r[".name"]
+		if sname == "spl_proxy" or sname == "spl_rh_cn" then
+			local ri = tonumber(r[".index"])
+			if ri and (not catchall_idx or ri < catchall_idx) then
+				catchall_idx = ri
+			end
+		end
+	end)
 	TypedSection.create(self, uid)
 	m:set(uid, "enabled", "1")
 	m:set(uid, "remarks", default_rmk)
 	m:set(uid, "node", "_default")
+	if catchall_idx then
+		pcall(function() m.uci:reorder(m.config, uid, catchall_idx) end)
+	end
 	m.uci:save(m.config)
 	luci.http.redirect(self.extedit:format(uid))
 end

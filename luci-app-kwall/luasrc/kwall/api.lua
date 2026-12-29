@@ -407,6 +407,13 @@ function uci_save(cursor, config, commit, apply)
 	end
 end
 
+local function exec_locked_uci_batch(cmds_tbl)
+	if type(cmds_tbl) ~= "table" or #cmds_tbl == 0 then return 0, "" end
+	local q_lock = util.shellquote(LOCK_PREFIX .. "_uci_commit.lock")
+	local flock_sh = "if command -v flock >/dev/null 2>&1; then if ! flock -xn 9 2>/dev/null; then _fw=0; while [ $_fw -lt 15 ]; do sleep 1; flock -xn 9 2>/dev/null && break; _fw=$((_fw+1)); done; fi; fi"
+	return exec_call(string.format("( %s\n%s ) 9>%s", flock_sh, table.concat(cmds_tbl, "\n"), q_lock))
+end
+
 function sh_uci_get(config, section, option)
 	local target = string.format("%s.%s.%s", tostring(config), tostring(section), tostring(option))
 	local _, val = exec_call("uci -q get " .. util.shellquote(target))
@@ -414,52 +421,63 @@ function sh_uci_get(config, section, option)
 end
 
 function sh_uci_set(config, section, option, val, commit)
+	local cmds = {}
 	if option == nil or option == "" then
 		local expr = string.format("%s.%s=%s", tostring(config), tostring(section), tostring(val or ""))
-		exec_call("uci -q set " .. util.shellquote(expr))
+		cmds[#cmds + 1] = "uci -q set " .. util.shellquote(expr)
 	elseif type(val) == "table" then
 		local prefix = string.format("%s.%s.%s", tostring(config), tostring(section), tostring(option))
-		local cmds = { "uci -q delete " .. util.shellquote(prefix) }
+		cmds[#cmds + 1] = "uci -q delete " .. util.shellquote(prefix)
 		for _, item in ipairs(val) do
 			cmds[#cmds + 1] = "uci -q add_list " .. util.shellquote(prefix .. "=" .. tostring(item))
 		end
-		exec_call(table.concat(cmds, "\n"))
 	else
 		local expr = string.format("%s.%s.%s=%s", tostring(config), tostring(section), tostring(option), tostring(val))
-		exec_call("uci -q set " .. util.shellquote(expr))
+		cmds[#cmds + 1] = "uci -q set " .. util.shellquote(expr)
 	end
-	if commit then sh_uci_commit(config) end
+	if commit then
+		cmds[#cmds + 1] = "uci -q commit " .. util.shellquote(tostring(config))
+	end
+	exec_locked_uci_batch(cmds)
 end
 
 function sh_uci_del(config, section, option, commit)
 	local target = (option ~= nil and option ~= "")
 		and string.format("%s.%s.%s", tostring(config), tostring(section), tostring(option))
 		or string.format("%s.%s", tostring(config), tostring(section))
-	exec_call("uci -q delete " .. util.shellquote(target))
-	if commit then sh_uci_commit(config) end
+	local cmds = { "uci -q delete " .. util.shellquote(target) }
+	if commit then
+		cmds[#cmds + 1] = "uci -q commit " .. util.shellquote(tostring(config))
+	end
+	exec_locked_uci_batch(cmds)
 end
-
 
 function sh_uci_reorder(config, section, index, commit)
 	local expr = string.format("%s.%s=%d", tostring(config), tostring(section), tonumber(index) or 0)
-	exec_call("uci -q reorder " .. util.shellquote(expr))
-	if commit then sh_uci_commit(config) end
+	local cmds = { "uci -q reorder " .. util.shellquote(expr) }
+	if commit then
+		cmds[#cmds + 1] = "uci -q commit " .. util.shellquote(tostring(config))
+	end
+	exec_locked_uci_batch(cmds)
 end
 
 function sh_uci_add(config, stype, commit)
-	local _, sid = exec_call("uci -q add " .. util.shellquote(tostring(config)) .. " " .. util.shellquote(tostring(stype)))
-	if commit then sh_uci_commit(config) end
+	local cmds = { "uci -q add " .. util.shellquote(tostring(config)) .. " " .. util.shellquote(tostring(stype)) }
+	if commit then
+		cmds[#cmds + 1] = "uci -q commit " .. util.shellquote(tostring(config))
+	end
+	local _, sid = exec_locked_uci_batch(cmds)
 	return trim(sid or "")
 end
 
 function sh_uci_commit(config)
-	exec_call("uci -q commit " .. util.shellquote(tostring(config)))
+	exec_locked_uci_batch({ "uci -q commit " .. util.shellquote(tostring(config)) })
 end
 
 function ensure_singleton_sections(types_list)
 	local list = types_list or { "global", "global_other", "global_delay", "global_forwarding", "global_singbox", "global_app" }
 	local cur = require("luci.model.uci").cursor()
-	local added = false
+	local cmds = {}
 	for _, st in ipairs(list) do
 		local exists = false
 		cur:foreach(c_config, st, function()
@@ -467,15 +485,16 @@ function ensure_singleton_sections(types_list)
 			return false
 		end)
 		if not exists then
-			sh_uci_add(c_config, st, false)
-			added = true
+			cmds[#cmds + 1] = "uci -q add " .. util.shellquote(tostring(c_config)) .. " " .. util.shellquote(tostring(st)) .. " >/dev/null"
 		end
 	end
-	if added then
-		sh_uci_commit(c_config)
+	if #cmds > 0 then
+		cmds[#cmds + 1] = "uci -q commit " .. util.shellquote(tostring(c_config))
+		exec_locked_uci_batch(cmds)
 		uci = require("luci.model.uci").cursor()
+		return true
 	end
-	return added
+	return false
 end
 
 function is_main_menu_hidden()
@@ -5775,20 +5794,32 @@ function fetch_cert_details(host, port, sni, timeout, http3)
 	local addr_host = is_ipv6(host) and ("[" .. get_ipv6_only(host) .. "]") or host
 	local q_connect = util.shellquote(addr_host .. ":" .. tostring(port))
 	local q_url = util.shellquote("https://" .. addr_host .. ":" .. tostring(port))
-	local pem_cmd
-	if http3 then
-		pem_cmd = string.format(
-			"timeout %d curl --noproxy '*' --http3 -k -w '%%{certs}' -o /dev/null %s 2>/dev/null | awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}'",
-			timeout, q_url
-		)
-	else
-		pem_cmd = string.format(
-			"timeout %d openssl s_client -connect %s -servername %s -showcerts </dev/null 2>/dev/null | awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}'",
-			timeout, q_connect, q_sni
-		)
+	local function run_with_timeout(sec, body_cmd)
+		sec = math.max(1, math.floor(tonumber(sec) or 5))
+		if fs.access("/usr/bin/timeout") or fs.access("/bin/timeout") then
+			return string.format("timeout %d %s", sec, body_cmd)
+		end
+		return string.format("( %s ) & _tp=$!; ( sleep %d; kill -9 $_tp 2>/dev/null ) & _wp=$!; wait $_tp 2>/dev/null; kill -9 $_wp 2>/dev/null", body_cmd, sec)
 	end
-	local _, pem = exec_call_as_direct(pem_cmd)
-	pem = trim(pem or "")
+	local function curl_supports_h3_certs()
+		local cv = (sys.exec("curl --version 2>/dev/null") or ""):lower()
+		if not cv:find("http3", 1, true) then return false end
+		return (cv:find("openssl", 1, true) or cv:find("gnutls", 1, true) or cv:find("quictls", 1, true) or cv:find("boringssl", 1, true) or cv:find("libressl", 1, true)) ~= nil
+	end
+	local awk_first_cert = "awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}'"
+	local pem = ""
+	if http3 and curl_supports_h3_certs() then
+		local h3_cmd = run_with_timeout(timeout, string.format("curl --noproxy '*' --http3 -k -w '%%{certs}' -o /dev/null %s 2>/dev/null", q_url)) .. " | " .. awk_first_cert
+		local _, h3_pem = exec_call_as_direct(h3_cmd)
+		pem = trim(h3_pem or "")
+	end
+	if not pem:find("BEGIN CERTIFICATE", 1, true) then
+		-- Fallback to TCP TLS handshake (covers standard OpenWrt libcurl-mbedtls/wolfssl without --http3 when port shares Caddy/Nginx TLS cert)
+		local tcp_to = http3 and math.min(timeout, 6) or timeout
+		local tcp_cmd = run_with_timeout(tcp_to, string.format("openssl s_client -connect %s -servername %s -showcerts </dev/null 2>/dev/null", q_connect, q_sni)) .. " | " .. awk_first_cert
+		local _, tcp_pem = exec_call_as_direct(tcp_cmd)
+		pem = trim(tcp_pem or "")
+	end
 	if not pem:find("BEGIN CERTIFICATE", 1, true) then
 		return nil
 	end
@@ -5845,31 +5876,11 @@ function fetch_cert_sha256(host, port, sni, timeout, http3)
 	sni = trim(tostring(sni or ""))
 	if sni == "" then sni = raw_host end
 	timeout = tonumber(timeout) or 5
-	local cmd
-	if http3 then
-		cmd = string.format(
-			"timeout %d curl --noproxy '*' --http3 -k -w '%%{certs}' -o /dev/null %s 2>/dev/null " ..
-			"| awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}' " ..
-			"| openssl x509 -outform der 2>/dev/null " ..
-			"| sha256sum 2>/dev/null",
-			timeout, util.shellquote(string.format("https://%s:%d", addr_host, port))
-		)
-	else
-		cmd = string.format(
-			"timeout %d openssl s_client -connect %s -servername %s -showcerts </dev/null 2>/dev/null " ..
-			"| awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}' " ..
-			"| openssl x509 -outform der 2>/dev/null " ..
-			"| sha256sum 2>/dev/null",
-			timeout, util.shellquote(string.format("%s:%d", addr_host, port)), util.shellquote(sni)
-		)
+	local info = fetch_cert_details(host, port, sni, timeout, http3)
+	if info and type(info.cert_sha256) == "string" and info.cert_sha256 ~= "" then
+		return info.cert_sha256:upper()
 	end
-	local _, result = exec_call_as_direct(cmd)
-	local out = trim(result or "")
-	local fp = out:match("^([0-9a-fA-F]+)")
-	if not fp or fp:lower():match("^e3b0c44298fc1c149afbf4c8996fb924") then
-		return ""
-	end
-	return fp:upper()
+	return 
 end
 
 function sha256_to_base64(str)
@@ -9815,7 +9826,13 @@ function sync_system_clock_direct()
 	local ntpd_bin = fs.access("/usr/sbin/ntpd") and "/usr/sbin/ntpd" or (fs.access("/sbin/ntpd") and "/sbin/ntpd" or nil)
 	local synced_method = nil
 	if ntpd_bin then
-		local rc = sys.call("timeout 5 " .. ntpd_bin .. " -q -n -p ntp.aliyun.com -p ntp.tencent.com -p time.apple.com >/dev/null 2>&1")
+		local ntpd_cmd = ntpd_bin .. " -q -n -p ntp.aliyun.com -p ntp.tencent.com -p time.apple.com >/dev/null 2>&1"
+		local rc
+		if fs.access("/usr/bin/timeout") or fs.access("/bin/timeout") then
+			rc = sys.call("timeout 5 " .. ntpd_cmd)
+		else
+			rc = sys.call("( " .. ntpd_cmd .. " ) & _tp=$!; ( sleep 5; kill -9 $_tp 2>/dev/null ) & _wp=$!; wait $_tp 2>/dev/null; _rc=$?; kill -9 $_wp 2>/dev/null; exit $_rc")
+		end
 		if rc == 0 then
 			synced_method = "ntp"
 		end
@@ -10176,13 +10193,15 @@ function start_controlled_pcap_capture(filter_ip, filter_port, duration_sec)
 	local dur = math.min(15, math.max(3, tonumber(duration_sec) or 12))
 	local now_ts = os.time() or 0
 	-- Fuse 2 & 3: `-s 160 -c 1500` (~250KB headers-only, hard < 2MB) + `timeout <dur>` watchdog
-	local cmd = string.format(
-		"(timeout %d %s -n -i any -s 160 -c 1500 -w %s %s >/dev/null 2>&1) </dev/null >/dev/null 2>&1 & echo $!",
-		dur,
+	local has_to = (fs.access("/usr/bin/timeout") or fs.access("/bin/timeout"))
+	local inner_cap = string.format("%s -n -i any -s 160 -c 1500 -w %s %s >/dev/null 2>&1",
 		util.shellquote(cap.tcpdump_bin),
 		util.shellquote(PCAP_OUTPUT_FILE),
 		util.shellquote(cap.bpf)
 	)
+	local cmd = has_to
+		and string.format("(timeout %d %s) </dev/null >/dev/null 2>&1 & echo $!", dur, inner_cap)
+		or string.format("( %s & _tp=$!; ( sleep %d; kill -9 $_tp 2>/dev/null ) >/dev/null 2>&1 & wait $_tp 2>/dev/null ) </dev/null >/dev/null 2>&1 & echo $!", inner_cap, dur)
 	local pid_s = trim(sys.exec(cmd) or ""):match("(%d+)%s*$") or ""
 	fs.writefile(PCAP_STATE_FILE, jsonc.stringify({
 		pid = pid_s,

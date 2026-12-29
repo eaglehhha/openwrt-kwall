@@ -1307,6 +1307,14 @@ end
 
 DEFAULT_PRESETS = {
 	{
+		id = "spl_adblock",
+		remarks = "去广告",
+		alt_remarks = { "广告拦截" },
+		enabled = "1",
+		rule_sets = { "geosite/category-ads-all" },
+		node = "_blackhole",
+	},
+	{
 		id = "spl_direct",
 		remarks = "国内直连",
 		enabled = "1",
@@ -1350,6 +1358,14 @@ RETURNHOME_PRESETS = {
 		enabled = "1",
 		rule_sets = { "geosite/private", "geoip/private" },
 		node = "_direct",
+	},
+	{
+		id = "spl_adblock",
+		remarks = "去广告",
+		alt_remarks = { "广告拦截" },
+		enabled = "1",
+		rule_sets = { "geosite/category-ads-all" },
+		node = "_blackhole",
 	},
 	{
 		id = "spl_rh_bt",
@@ -1537,6 +1553,11 @@ local function rules_match_only_builtin(preset_list)
 	for _, p in ipairs(preset_list) do
 		allowed_ids[p.id] = p
 		allowed_rmks[p.remarks] = p
+		if type(p.alt_remarks) == "table" then
+			for _, ar in ipairs(p.alt_remarks) do
+				allowed_rmks[ar] = p
+			end
+		end
 	end
 	local count = 0
 	local all_builtin = true
@@ -1621,7 +1642,16 @@ function get_missing_default_presets(force_mode)
 	end)
 	local missing = {}
 	for _, p in ipairs(active_presets) do
-		if not existing_ids[p.id] and not existing_remarks[p.remarks] then
+		local has_alt = false
+		if type(p.alt_remarks) == "table" then
+			for _, ar in ipairs(p.alt_remarks) do
+				if existing_remarks[ar] then
+					has_alt = true
+					break
+				end
+			end
+		end
+		if not existing_ids[p.id] and not existing_remarks[p.remarks] and not has_alt then
 			missing[#missing + 1] = p
 		end
 	end

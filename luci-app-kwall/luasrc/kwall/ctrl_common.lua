@@ -619,6 +619,7 @@ local function is_ip_in_chnroute(ip_or_u32)
 end
 
 local BUILTIN_GEOSITE_HINTS = {
+	["geosite/category-ads-all"] = { "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "admob.com", "app-measurement.com", "pos.baidu.com", "cpro.baidustatic.com", "hm.baidu.com", "e.qq.com", "gdt.qq.com", "ad.xiaomi.com", "mistat.xiaomi.com", "ads.tiktok.com", "pangolin-sdk-toutiao.com", "tanx.com", "umeng.com" },
 	["geosite/openai"] = { "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", "sora.com" },
 	["geosite/anthropic"] = { "anthropic.com", "claude.ai", "claudeusercontent.com" },
 	["geosite/apple-intelligence"] = { "apple-relay.cloudflare.com", "apple-relay.fastly-edge.com", "cp4.cloudflare.com" },

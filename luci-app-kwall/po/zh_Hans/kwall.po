@@ -8961,3 +8961,12 @@ msgstr "无效的域名语法格式"
 
 msgid "unbalanced parentheses/brackets in regexp:"
 msgstr "regexp: 正则表达式括号未闭合"
+
+msgid "Quick Add"
+msgstr "快速添加"
+
+msgid "Open the in-place drawer to add a shunt rule without leaving this page"
+msgstr "打开抽屉在当前页直接添加分流规则，无需跳转新页面"
+
+msgid "Rules are matched from top to bottom (drag ⠿ to reorder). Click a rule name, Quick Edit, or Quick Add to configure rule sets, LAN devices, domains, and IPs in place."
+msgstr "规则按从上到下顺序优先匹配（拖动左侧 ⠿ 可调整顺序）。点击规则名称、「快速编辑」或底部「快速添加」即可在当前页抽屉内直接配置规则集、局域网设备、自定义域名与 IP。"

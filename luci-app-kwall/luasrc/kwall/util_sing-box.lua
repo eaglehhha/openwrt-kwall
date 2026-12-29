@@ -56,6 +56,18 @@ function build_inbound_sniff_rule(inbound_tag, is_udp_only)
 	}
 end
 
+local function register_outbound_iface(raw_iface)
+	local ifn = api.trim(tostring(raw_iface or ""))
+	if ifn == "" or #ifn > 15 or ifn == "." or ifn == ".." or not ifn:match("^[A-Za-z0-9_.:@%-]+$") then
+		return nil
+	end
+	if not NO_RUN then
+		fs.mkdirr(api.TMP_IFACE_PATH)
+		fs.writefile(api.TMP_IFACE_PATH .. "/" .. ifn, "")
+	end
+	return ifn
+end
+
 local function reset_global_state(no_run)
 	NO_RUN = no_run
 	TMP_PORT = nil
@@ -2397,13 +2409,15 @@ function gen_config_server(node)
 	if node.outbound_node then
 		local outbound = nil
 		if node.outbound_node == "_iface" and node.outbound_node_iface then
-			outbound = {
-				type = "direct",
-				tag = "outbound",
-				bind_interface = node.outbound_node_iface,
-				routing_mark = 255,
-			}
-			sys.call(string.format("mkdir -p %s && touch %s/%s", api.TMP_IFACE_PATH, api.TMP_IFACE_PATH, node.outbound_node_iface))
+			local safe_if = register_outbound_iface(node.outbound_node_iface)
+			if safe_if then
+				outbound = {
+					type = "direct",
+					tag = "outbound",
+					bind_interface = safe_if,
+					routing_mark = 255,
+				}
+			end
 		else
 			local outbound_node_t = api.uci_get_c(node.outbound_node)
 			if node.outbound_node == "_socks" or node.outbound_node == "_http" then
@@ -3187,14 +3201,14 @@ function gen_config(var)
 						return outbound.tag
 					end
 				elseif node.protocol == "_iface" then
-					if node.iface then
+					local safe_if = register_outbound_iface(node.iface)
+					if safe_if then
 						outbound = {
 							tag = tag,
 							type = "direct",
-							bind_interface = node.iface,
+							bind_interface = safe_if,
 							routing_mark = 255,
 						}
-						sys.call(string.format("mkdir -p %s && touch %s/%s", api.TMP_IFACE_PATH, api.TMP_IFACE_PATH, node.iface))
 					end
 				else
 					for _, _outbound in ipairs(outbounds) do

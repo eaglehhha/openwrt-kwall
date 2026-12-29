@@ -28,7 +28,8 @@ check_run_environment() {
 		echolog "错误：检测到当前 Sing-Box 版本 (${SINGBOX_VER:-未知}) 低于最低支持基线 ${SINGBOX_MIN_VER}+，所有 Sing-Box 相关功能将报错并拒绝启动！请升级 Sing-Box 核心。"
 	fi
 	local dnsmasq_info=$(dnsmasq -v 2>/dev/null)
-	local dnsmasq_ver=$(echo "$dnsmasq_info" | sed -n '1s/.*version \([0-9.]*\).*/\1/p')
+	local dnsmasq_ver=$(echo "$dnsmasq_info" | sed -n '1s/.*version \([0-9][0-9]*\.[0-9][0-9.]*\).*/\1/p')
+	dnsmasq_ver="${dnsmasq_ver%.}"
 	local has_fw4=$(command -v fw4 >/dev/null && echo 1 || echo 0)
 	local has_nft=$(command -v nft >/dev/null && echo 1 || echo 0)
 	if [ "$has_fw4" -eq 1 ] && [ "$has_nft" -eq 1 ]; then
@@ -37,9 +38,8 @@ check_run_environment() {
 		local file_path="/usr/lib/opkg/info"
 		local file_ext=".control"
 		[ -d "/lib/apk/packages" ] && { file_path="/lib/apk/packages"; file_ext=".list"; }
-		local v_num=$(echo "$dnsmasq_ver" | tr -cd '0-9')
-		if [ "${v_num:-0}" -lt 292 ]; then
-			echolog "提示：Dnsmasq ($dnsmasq_ver) 低于 2.92，建议升级以增强稳定性。"
+		if [ -n "$dnsmasq_ver" ] && [ "$(check_ver "$dnsmasq_ver" "2.87")" = "1" ]; then
+			echolog "警告：Dnsmasq ($dnsmasq_ver) 低于 2.87，不支持原生 nftset 分流，请升级 dnsmasq-full！"
 		fi
 		local pkg
 		for pkg in $dep_list; do
@@ -705,9 +705,10 @@ start_global() {
 					_args="${_args} direct_dns_tcp_server=$(normalize_dns "$(config_n_get @global[0] direct_dns "${DEF_DIRECT_DNS_IP}:53")")"
 				;;
 				doh|http3)
-					local _ddoh_is_rh=0
-					is_returnhome_mode || _ddoh_is_rh=1
-					local _direct_doh=$(resolve_effective_doh "$(config_n_get @global[0] direct_dns_doh "${DEF_DIRECT_DOH}")" "${_ddoh_is_rh}" "${_sb_direct_mode}")
+					# Direct DoH uses domestic endpoint in normal outbound mode (1) and overseas endpoint in return-home mode (0)
+					local _ddoh_prefer_cn=0
+					is_returnhome_mode || _ddoh_prefer_cn=1
+					local _direct_doh=$(resolve_effective_doh "$(config_n_get @global[0] direct_dns_doh "${DEF_DIRECT_DOH}")" "${_ddoh_prefer_cn}" "${_sb_direct_mode}")
 					_args="${_args} direct_dns_doh=${_direct_doh} bootstrap_dns_server=${LOCAL_DNS}"
 					[ "$_sb_direct_mode" = "http3" ] && _args="${_args} direct_dns_http3=1"
 					if [ "$SIMPLE_DNS_PASSTHROUGH" != "1" ]; then
@@ -1120,11 +1121,41 @@ socks_node_switch() {
 	return 1
 }
 
+stage_clean_crontab() {
+	local _stage_out="$1"
+	local _src_cron="${KWALL_CRONTAB_FILE:-/etc/crontabs/root}"
+	if [ -f "$_src_cron" ]; then
+		sed -E \
+			-e "/\/etc\/init\.d\/${CONFIG}([[:space:]]|$)/d" \
+			-e "/$(echo "lua ${APP_PATH}/rule_update.lua log" | sed 's#\/#\\\/#g')/d" \
+			-e "/$(echo "lua ${APP_PATH}/subscribe.lua start" | sed 's#\/#\\\/#g')/d" \
+			"$_src_cron" > "$_stage_out" 2>/dev/null || : > "$_stage_out"
+	else
+		: > "$_stage_out"
+	fi
+}
+
+commit_staged_crontab() {
+	local _stage_in="$1"
+	local _dst_cron="${KWALL_CRONTAB_FILE:-/etc/crontabs/root}"
+	if [ ! -f "$_dst_cron" ] && [ ! -s "$_stage_in" ]; then
+		rm -f "$_stage_in"
+		return 1
+	fi
+	if [ -f "$_dst_cron" ] && cmp -s "$_stage_in" "$_dst_cron" 2>/dev/null; then
+		rm -f "$_stage_in"
+		return 1
+	fi
+	mkdir -p "${_dst_cron%/*}" 2>/dev/null
+	cat "$_stage_in" > "$_dst_cron" 2>/dev/null
+	rm -f "$_stage_in"
+	return 0
+}
+
 clean_crontab() {
-	touch /etc/crontabs/root
-	sed -i -E "/\/etc\/init\.d\/${CONFIG}([[:space:]]|$)/d" /etc/crontabs/root >/dev/null 2>&1
-	sed -i "/$(echo "lua ${APP_PATH}/rule_update.lua log" | sed 's#\/#\\\/#g')/d" /etc/crontabs/root >/dev/null 2>&1
-	sed -i "/$(echo "lua ${APP_PATH}/subscribe.lua start" | sed 's#\/#\\\/#g')/d" /etc/crontabs/root >/dev/null 2>&1
+	local _tmp_c="/tmp/.kwl_cron_clean.$$"
+	stage_clean_crontab "$_tmp_c"
+	commit_staged_crontab "$_tmp_c" || true
 }
 
 collect_overdue_boot_subscriptions() {
@@ -1301,10 +1332,13 @@ start_crontab() {
 			kwl_flock_wait 6 10 || exit 1
 		fi
 
-		clean_crontab
+		local _cron_stage="/tmp/.kwl_cron_stage.$$"
+		stage_clean_crontab "$_cron_stage"
 
 		if [ "$ENABLED" != "1" ] && [ "$SOCKS_ENABLED" != "1" ]; then
-			[ -x /etc/init.d/cron ] && /etc/init.d/cron restart >/dev/null 2>&1
+			if commit_staged_crontab "$_cron_stage"; then
+				[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
+			fi
 			exit 0
 		fi
 
@@ -1338,16 +1372,16 @@ start_crontab() {
 				*) restart_iv=12 ;;
 			esac
 			if [ "$restart_iv" = "24" ]; then
-				echo "0 4 * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+				echo "0 4 * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
 			else
-				echo "0 */${restart_iv} * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+				echo "0 */${restart_iv} * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
 			fi
 			echolog "配置定时任务：自动重启服务。"
 		else
 			case "$restart_week_mode" in
 				1|2|3|4|5|6|7)
 					local svr_t=$(build_time "$restart_week_mode" "${restart_time_mode:-04:00}")
-					echo "$svr_t ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "$svr_t ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
 					echolog "配置定时任务：自动重启服务。"
 				;;
 			esac
@@ -1363,13 +1397,13 @@ start_crontab() {
 				*) rules_iv=12 ;;
 			esac
 			local jitter_m=$(calc_cron_jitter 0)
-			echo "${jitter_m} */${rules_iv} * * * ${setsid_cmd}lua $APP_PATH/rule_update.lua log all cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+			echo "${jitter_m} */${rules_iv} * * * ${setsid_cmd}lua $APP_PATH/rule_update.lua log all cron > /dev/null 2>&1 &" >>"$_cron_stage"
 			echolog "配置定时任务：自动更新规则。"
 		else
 			case "$rules_update_week_mode" in
 				1|2|3|4|5|6|7)
 					local rule_t=$(build_time "$rules_update_week_mode" "${rules_update_time_mode:-06:30}")
-					echo "$rule_t ${setsid_cmd}lua $APP_PATH/rule_update.lua log all cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "$rule_t ${setsid_cmd}lua $APP_PATH/rule_update.lua log all cron > /dev/null 2>&1 &" >>"$_cron_stage"
 					echolog "配置定时任务：自动更新规则。"
 				;;
 			esac
@@ -1410,11 +1444,11 @@ start_crontab() {
 				[ -n "$cfgids" ] || continue
 				if [ "$sub_update_week_mode" = "8" ]; then
 					sub_iv=${name#*_}
-					echo "${sub_jitter_m} */${sub_iv} * * * ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "${sub_jitter_m} */${sub_iv} * * * ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>"$_cron_stage"
 				else
 					sub_update_time_mode=$(printf '%s' "${name#*_}" | tr '-' ':')
 					local sub_t=$(build_time "$sub_update_week_mode" "$sub_update_time_mode")
-					echo "$sub_t ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "$sub_t ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>"$_cron_stage"
 				fi
 			done
 			rm -rf "$TMP_SUB_PATH"
@@ -1424,7 +1458,9 @@ start_crontab() {
 			echolog "运行于非代理模式，仅允许定时维护任务。"
 		fi
 
-		[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
+		if commit_staged_crontab "$_cron_stage"; then
+			[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
+		fi
 	)
 }
 
@@ -1435,8 +1471,11 @@ stop_crontab() {
 		if command exec 6>"${LOCK_PATH}/${CONFIG}_cron.lock" 2>/dev/null; then
 			kwl_flock_wait 6 10 || exit 1
 		fi
-		clean_crontab
-		[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
+		local _cron_stage="/tmp/.kwl_cron_stop.$$"
+		stage_clean_crontab "$_cron_stage"
+		if commit_staged_crontab "$_cron_stage"; then
+			[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
+		fi
 	)
 }
 
@@ -1464,11 +1503,11 @@ start_dns() {
 			v2ray_local_dns="direct_dns_tcp_server=${DIRECT_DNS}"
 		;;
 		doh|http3)
-			local _st_ddoh_is_rh=0
-			is_returnhome_mode || _st_ddoh_is_rh=1
+			local _st_ddoh_prefer_cn=0
+			is_returnhome_mode || _st_ddoh_prefer_cn=1
 			local _st_ddoh_proto="doh"
 			[ "$direct_dns_mode" = "http3" ] && [ "$DNS_MODE" = "sing-box" ] && _st_ddoh_proto="http3"
-			local _direct_doh=$(resolve_effective_doh "$(config_n_get @global[0] direct_dns_doh "${DEF_DIRECT_DOH:-https://223.5.5.5/dns-query}")" "${_st_ddoh_is_rh}" "${_st_ddoh_proto}")
+			local _direct_doh=$(resolve_effective_doh "$(config_n_get @global[0] direct_dns_doh "${DEF_DIRECT_DOH:-https://223.5.5.5/dns-query}")" "${_st_ddoh_prefer_cn}" "${_st_ddoh_proto}")
 			local _bootstrap_dns="${LOCAL_DNS}"
 			IPT_APPEND_DNS=""
 			local _doh_url _doh_host _doh_port _doh_boot
@@ -1878,7 +1917,7 @@ start() {
 	if [ "$ENABLED_DEFAULT_ACL" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; then
 		if [ ! -f "/etc/kwall/.run_sentinel" ]; then
 			mkdir -p /etc/kwall 2>/dev/null
-			printf '%s\n' "$(date +%s 2>/dev/null || echo 1)" > /etc/kwall/.run_sentinel 2>/dev/null
+			: > /etc/kwall/.run_sentinel 2>/dev/null
 		fi
 	fi
 	lua -e "local api = require 'luci.kwall.api'; pcall(api.save_hot_reload_snapshot, 'full_reload')" >/dev/null 2>&1
@@ -1921,7 +1960,7 @@ stop() {
 	busybox pgrep -af "${CONFIG}/app\.sh[[:space:]]+run_socks" 2>/dev/null | awk -v self="$$" '$1 != self {print $1}' | xargs -r kill -9 >/dev/null 2>&1
 	busybox pgrep -af "${CONFIG}/" | awk '! /app\.sh|subscribe\.lua|rule_update\.lua|server_app\.lua|ujail/{print $1}' | xargs -r kill -9 >/dev/null 2>&1
 	busybox pgrep -af "${TMP_PATH}/(test_node_|url_test_|ul_test_|bin/)" 2>/dev/null | awk -v self="$$" '$1 != self {print $1}' | xargs -r kill -9 >/dev/null 2>&1
-	stop_crontab "$1"
+	[ -z "$KWALL_RESTART" ] && stop_crontab "$1"
 	for _dconf in $GLOBAL_DNSMASQ_CONF /tmp/dnsmasq.d/dnsmasq-${CONFIG}.conf /tmp/dnsmasq.*.d/dnsmasq-${CONFIG}.conf "${GLOBAL_ACL_PATH}/dnsmasq.conf"; do
 		[ -n "$_dconf" ] && [ -e "$_dconf" ] && rm -rf "$_dconf" 2>/dev/null
 	done

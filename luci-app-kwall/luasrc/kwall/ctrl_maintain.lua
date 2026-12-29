@@ -148,7 +148,10 @@ local function rollback_rules()
 	end
 	local bak_dir = "/tmp/kwall_bak_v2ray/"
 	local geo_dir = (uci_get("@global_rules[0]", "v2ray_location_asset") or "/usr/share/v2ray/"):gsub("/+$", "") .. "/"
-	fs.move(bak_dir .. arg_type .. ".dat", geo_dir .. arg_type .. ".dat")
+	local dst_dat = (not fs.access(geo_dir .. arg_type .. ".dat") and fs.access("/tmp/etc/kwall_assets/" .. arg_type .. ".dat"))
+		and ("/tmp/etc/kwall_assets/" .. arg_type .. ".dat")
+		or (geo_dir .. arg_type .. ".dat")
+	fs.move(bak_dir .. arg_type .. ".dat", dst_dat)
 	fs.rmdir(bak_dir)
 	uci_set("@global[0]", "flush_set", "1")
 	uci_save(true)

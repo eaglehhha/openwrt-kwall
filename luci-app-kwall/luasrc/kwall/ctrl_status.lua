@@ -1082,10 +1082,22 @@ local function index_status()
 	if default_acl_on then
 		local has_tproxy = api.get_cache_var("HAS_TPROXY")
 		if not has_tproxy then
-			local handle = io.popen("lsmod")
-			local mods = handle and handle:read("*a") or ""
-			if handle then handle:close() end
-			has_tproxy = (mods:find("TPROXY") or mods:find("nft_tproxy")) and "1" or "0"
+			if fs.access("/sys/module/nft_tproxy") or fs.access("/sys/module/xt_TPROXY") then
+				has_tproxy = "1"
+			else
+				local mods = fs.readfile("/proc/modules") or ""
+				if mods:find("nft_tproxy", 1, true) or mods:find("TPROXY", 1, true) then
+					has_tproxy = "1"
+				else
+					local urel = api.trim(fs.readfile("/proc/sys/kernel/osrelease") or "")
+					local builtin = (urel ~= "") and (fs.readfile("/lib/modules/" .. urel .. "/modules.builtin") or "") or ""
+					if builtin:find("nft_tproxy", 1, true) or builtin:find("xt_TPROXY", 1, true) then
+						has_tproxy = "1"
+					else
+						has_tproxy = (luci.sys.call("nft list chain inet kwall KWL_MANGLE >/dev/null 2>&1") == 0) and "1" or "0"
+					end
+				end
+			end
 			api.set_cache_var("HAS_TPROXY", has_tproxy)
 		end
 		local core_pid, core_inst, core_rss = inspect_global_core_proc(true)
