@@ -1125,7 +1125,7 @@ local function extract_clash_dns(data, nodes)
 		if not resolver then return end
 		local address = resolver.domain_resolver_dns_https or resolver.domain_resolver .. "://" .. resolver.domain_resolver_dns
 		if not logged[address] then
-			api.log("订阅转换 → 已提取节点域名 DNS：" .. address)
+			api.log("    - 订阅转换 → 已提取节点域名 DNS：" .. address)
 			logged[address] = true
 		end
 	end
@@ -2790,7 +2790,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 		if not ok then return raw end
 		local parsed, y_tbl = pcall(lyaml.load, raw)
 		if not parsed then
-			api.log('订阅转换 → YAML 解析失败：' .. tostring(remark or ""))
+			api.log('    - 订阅转换 → YAML 解析失败：' .. tostring(remark or ""))
 			return ""
 		end
 		if not y_tbl or type(y_tbl) ~= "table" then return raw end
@@ -2815,7 +2815,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 
 	local proxy_entries = {}
 	if json_kind and json_kind:find("^xray") then
-		api.log('检测到原生 Xray JSON 配置/订阅，正在进行无损转换 ...')
+		api.log('    - 检测到原生 Xray JSON 配置/订阅，正在进行无损转换 ...')
 		if json_kind == "xray_array" then
 			for idx, item in ipairs(data) do
 				for _, cnode in ipairs(extract_xray_config_entries(item, idx, push_skip)) do
@@ -2828,7 +2828,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 			end
 		end
 	elseif json_kind == "sip008" then
-		api.log('检测到 SIP008 Shadowsocks JSON 订阅，正在进行转换 ...')
+		api.log('    - 检测到 SIP008 Shadowsocks JSON 订阅，正在进行转换 ...')
 		for idx, sv in ipairs(data.servers or {}) do
 			if type(sv) == "table" then
 				proxy_entries[#proxy_entries + 1] = {
@@ -2845,34 +2845,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 			end
 		end
 	elseif json_kind == "surge_conf" then
-		api.log('检测到 Surge / Surfboard 配置或节点列表，正在进行无损转换 ...')
-		local s_res = parse_surge_surfboard_conf(data._raw_surge, push_skip)
-		for hk, hv in pairs(s_res.hosts or {}) do
-			domain_redir[hk] = hv
-		end
-		for _, pn in ipairs(s_res.proxies or {}) do
-			proxy_entries[#proxy_entries + 1] = pn
-		end
-	elseif json_kind == "surge_conf" then
-		api.log('检测到 Surge / Surfboard 配置或节点列表，正在进行无损转换 ...')
-		local s_res = parse_surge_surfboard_conf(data._raw_surge, push_skip)
-		for hk, hv in pairs(s_res.hosts or {}) do
-			domain_redir[hk] = hv
-		end
-		for _, pn in ipairs(s_res.proxies or {}) do
-			proxy_entries[#proxy_entries + 1] = pn
-		end
-	elseif json_kind == "surge_conf" then
-		api.log('检测到 Surge / Surfboard 配置或节点列表，正在进行无损转换 ...')
-		local s_res = parse_surge_surfboard_conf(data._raw_surge, push_skip)
-		for hk, hv in pairs(s_res.hosts or {}) do
-			domain_redir[hk] = hv
-		end
-		for _, pn in ipairs(s_res.proxies or {}) do
-			proxy_entries[#proxy_entries + 1] = pn
-		end
-	elseif json_kind == "surge_conf" then
-		api.log('检测到 Surge / Surfboard 配置或节点列表，正在进行无损转换 ...')
+		api.log('    - 检测到 Surge / Surfboard 配置或节点列表，正在进行无损转换 ...')
 		local s_res = parse_surge_surfboard_conf(data._raw_surge, push_skip)
 		for hk, hv in pairs(s_res.hosts or {}) do
 			domain_redir[hk] = hv
@@ -2881,7 +2854,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 			proxy_entries[#proxy_entries + 1] = pn
 		end
 	elseif json_kind and json_kind:find("^singbox") then
-		api.log('检测到 Sing-Box JSON 订阅，正在进行转换 ...')
+		api.log('    - 检测到 Sing-Box JSON 订阅，正在进行转换 ...')
 		local sb_configs = {}
 		if json_kind == "singbox_array" then
 			sb_configs = data
@@ -2914,7 +2887,7 @@ function parseClashNode(raw, remark, auto_dns, fetch_fn)
 			end
 		end
 	else
-		api.log('检测到 Clash 订阅，正在进行转换 ...')
+		api.log('    - 检测到 Clash 订阅，正在进行转换 ...')
 		for k, v in pairs(type(data.hosts) == "table" and data.hosts or {}) do
 			if type(k) == "string" and type(v) == "string" then
 				if api.datatypes.hostname(k) and api.datatypes.hostname(v) then

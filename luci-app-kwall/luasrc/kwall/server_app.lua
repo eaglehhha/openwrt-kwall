@@ -69,10 +69,15 @@ local function sanitize_zone(z)
 	return "wan"
 end
 
+local function stop_processes()
+	cmd(string.format("/bin/busybox pgrep -f '^%s/' | xargs -r kill -9 >/dev/null 2>&1", TMP_BIN_PATH))
+	cmd(string.format("busybox pgrep -af %s | awk '!/server_app\\.lua/{print $1}' | xargs -r kill -9 >/dev/null 2>&1", api.util.shellquote(CONFIG_PATH .. "/")))
+end
+
 -- Prepare configs & TSV manifest for procd multi-instance supervisor (zero /etc/config/firewall writes)
 local function prepare()
 	cleanup_legacy_uci_firewall_rules()
-	local enabled = tonumber(api.uci_get_s("@global[0]", "enable") or 0)
+	local enabled = tonumber(api.uci_get_s("global", "enable") or api.uci_get_s("@global[0]", "enable") or 0)
 	if enabled == nil or enabled == 0 then
 		api.remove(MANIFEST_FILE)
 		return
@@ -160,6 +165,7 @@ end
 
 -- Legacy direct start/stop fallback compatibility
 local function start()
+	stop_processes()
 	prepare()
 	local mf = io.open(MANIFEST_FILE, "r")
 	if not mf then return end
@@ -174,7 +180,7 @@ local function start()
 end
 
 local function stop()
-	cmd(string.format("busybox pgrep -af %s | awk '!/server_app\\.lua/{print $1}' | xargs -r kill -9 >/dev/null 2>&1", api.util.shellquote(CONFIG_PATH .. "/")))
+	stop_processes()
 	cleanup_legacy_uci_firewall_rules()
 	api.remove(CONFIG_PATH, LOG_APP_FILE)
 end

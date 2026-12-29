@@ -3244,7 +3244,7 @@ function run_bg_pkg_batch_worker()
 		end
 
 		local client_running = (sys.call('busybox pgrep -af "kwall/" >/dev/null 2>&1') == 0)
-		local server_running = (sys.call('busybox pgrep -af "kwall_server/" >/dev/null 2>&1') == 0) or (uci_get_s("global", "enable") == "1")
+		local server_running = (sys.call('busybox pgrep -af "kwall_server/" >/dev/null 2>&1') == 0) or ((uci_get_s("global", "enable") or uci_get_s("@global[0]", "enable")) == "1")
 
 		if pm == "opkg" then
 			local has_lists = (trim(sys.exec("ls -A /var/opkg-lists /tmp/opkg-lists 2>/dev/null | head -n1") or "") ~= "")
@@ -3298,6 +3298,43 @@ function run_bg_pkg_batch_worker()
 				errors[#errors + 1] = pkg_name .. " (exit " .. tostring(rc) .. ")"
 			elseif cinfo.is_self_pkg then
 				updated_self = true
+				local i18n_pkgs, seen_i18n = {}, {}
+				local i18n_prefix = "luci-i18n-" .. appname .. "-"
+				if pm == "opkg" then
+					for line in (sys.exec("opkg list-installed " .. util.shellquote(i18n_prefix .. "*") .. " 2>/dev/null") or ""):gmatch("[^\r\n]+") do
+						local ipkg = line:match("^(luci%-i18n%-[a-z0-9%-]+)%s")
+						if ipkg and ipkg:find(i18n_prefix, 1, true) == 1 and not seen_i18n[ipkg] then
+							seen_i18n[ipkg] = true
+							i18n_pkgs[#i18n_pkgs + 1] = ipkg
+						end
+					end
+				else
+					for line in (sys.exec("apk --no-network list -I " .. util.shellquote(i18n_prefix .. "*") .. " 2>/dev/null") or ""):gmatch("[^\r\n]+") do
+						local ipkg = parse_apk_name_ver(line:match("^(%S+)"))
+						if ipkg and ipkg:find(i18n_prefix, 1, true) == 1 and not seen_i18n[ipkg] then
+							seen_i18n[ipkg] = true
+							i18n_pkgs[#i18n_pkgs + 1] = ipkg
+						end
+					end
+				end
+				table.sort(i18n_pkgs)
+				for _, ipkg in ipairs(i18n_pkgs) do
+					local q_ipkg = util.shellquote(ipkg)
+					local icmd
+					if pm == "opkg" then
+						icmd = is_force and ("opkg install --force-reinstall " .. q_ipkg) or ("opkg upgrade " .. q_ipkg)
+					else
+						icmd = is_force and ("apk upgrade " .. q_ipkg .. " && apk fix --reinstall " .. q_ipkg) or ("apk upgrade " .. q_ipkg)
+					end
+					append_log("同步语言包: " .. icmd)
+					local i_log = "/tmp/kwall_pkgmgr_step_" .. ipkg .. ".log"
+					sys.call("(" .. icmd .. ") >" .. util.shellquote(i_log) .. " 2>&1")
+					local i_out = trim(fs.readfile(i_log) or "")
+					if i_out ~= "" then
+						append_log(i_out)
+					end
+					pcall(fs.remove, i_log)
+				end
 			end
 		end
 
@@ -6597,7 +6634,7 @@ function fetch_cert_sha256(host, port, sni, timeout, http3)
 	local cmd
 	if http3 then
 		cmd = string.format(
-			"timeout %d curl --http3 -k -w '%%{certs}' -o /dev/null %s 2>/dev/null " ..
+			"timeout %d curl --noproxy '*' --http3 -k -w '%%{certs}' -o /dev/null %s 2>/dev/null " ..
 			"| awk 'BEGIN{c=0}/BEGIN CERT/{c++} c==1{print} /END CERT/{if(c==1)exit}' " ..
 			"| openssl x509 -outform der 2>/dev/null " ..
 			"| sha256sum 2>/dev/null",
@@ -6612,7 +6649,8 @@ function fetch_cert_sha256(host, port, sni, timeout, http3)
 			timeout, util.shellquote(string.format("%s:%d", addr_host, port)), util.shellquote(sni)
 		)
 	end
-	local out = trim(sys.exec(cmd))
+	local _, result = exec_call_as_direct(cmd)
+	local out = trim(result or "")
 	local fp = out:match("^([0-9a-fA-F]+)")
 	if not fp or fp:lower():match("^e3b0c44298fc1c149afbf4c8996fb924") then
 		return ""

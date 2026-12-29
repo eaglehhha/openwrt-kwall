@@ -1616,16 +1616,18 @@ add_firewall_rule() {
 	[ -n "$ISP_DNS" ] && {
 		#echolog "处理 ISP DNS 例外..."
 		echo "$ISP_DNS" | insert_nftset $NFTSET_VPS
+		local isp_dns_status=$?
 		for ispip in $ISP_DNS; do
-			echolog "  - [$?]追加ISP IPv4 DNS到nftset[$NFTSET_VPS]：${ispip}"
+			echolog "    - [$isp_dns_status]追加ISP IPv4 DNS到nftset[$NFTSET_VPS]：${ispip}"
 		done
 	}
 
 	[ -n "$ISP_DNS6" ] && {
 		#echolog "处理 ISP IPv6 DNS 例外..."
 		echo "$ISP_DNS6" | insert_nftset $NFTSET_VPS6
+		local isp_dns_status=$?
 		for ispip6 in $ISP_DNS6; do
-			echolog "  - [$?]追加ISP IPv6 DNS到nftset[$NFTSET_VPS6]：${ispip6}"
+			echolog "    - [$isp_dns_status]追加ISP IPv6 DNS到nftset[$NFTSET_VPS6]：${ispip6}"
 		done
 	}
 
@@ -2325,17 +2327,22 @@ flush_include() {
 
 gen_include() {
 	[ -n "$FWI" ] || return 0
-	flush_include
 	local nft_chain_file=$TMP_PATH/KWL_RULE.nft
-	echo '#!/usr/sbin/nft -f' > "$nft_chain_file"
-	nft list table $NFTABLE_NAME >> "$nft_chain_file" 2>/dev/null
+	local tmp_file="${nft_chain_file}.$$"
+	if nft list table $NFTABLE_NAME > "$tmp_file" 2>/dev/null && [ -s "$tmp_file" ] && mv -f "$tmp_file" "$nft_chain_file"; then
+		:
+	else
+		rm -f "$tmp_file"
+		return 1
+	fi
+	flush_include
 
 	local __nft=" "
 	__nft=$(cat <<- EOF
 
-		if [ -s "${nft_chain_file}" ] && [ -z "\$(nft list chain $NFTABLE_NAME mangle_prerouting 2>/dev/null | grep KWL_DIVERT)" ]; then
+		if [ -s "${nft_chain_file}" ] && ! nft list chain $NFTABLE_NAME mangle_prerouting 2>/dev/null | grep -q KWL_DIVERT; then
 			nft delete table $NFTABLE_NAME 2>/dev/null
-			nft -f "${nft_chain_file}" 2>/dev/null
+			nft -f "${nft_chain_file}" || return 1
 		fi
 
 		${MY_PATH} update_lan_sets
