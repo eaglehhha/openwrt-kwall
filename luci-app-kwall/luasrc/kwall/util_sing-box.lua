@@ -1225,9 +1225,14 @@ local function _gen_outbound_impl(flag, node, tag, proxy_table)
 					if #certs > 0 then
 						tls.certificate_sha256 = certs
 					end
-				elseif not NO_RUN and not GLOBAL.PIN_WARNED[node_id or tag] then
-					GLOBAL.PIN_WARNED[node_id or tag] = true
-					api.log(string.format("  * 提示：节点【%s】配置了证书链 SHA256 指纹 (tls_pinSHA256)，但当前 Sing-Box %s 需升级至 1.15.0+ 才支持 certificate_sha256；1.14.x 下建议改用公钥指纹 (certificate_public_key_sha256)。", remarks or node_id or tag, local_version or "1.14"))
+				elseif not NO_RUN and not GLOBAL.PIN_WARNED._session_logged then
+					GLOBAL.PIN_WARNED._session_logged = true
+					local warn_flag = (api.TMP_PATH or "/tmp/etc/kwall") .. "/.pin_sha256_warned"
+					if not fs.access(warn_flag) then
+						pcall(fs.mkdirr, api.TMP_PATH or "/tmp/etc/kwall")
+						pcall(fs.writefile, warn_flag, "1")
+						api.log(string.format("  * 提示：节点【%s】等配置了证书链 SHA256 指纹 (tls_pinSHA256)，当前 Sing-Box %s 暂不支持 certificate_sha256（需 1.15.0+）已自动忽略该字段；1.14.x 下如需指纹锁定请改用公钥指纹 (spki / tls_pubkeySHA256)。", remarks or node_id or tag, local_version or "1.14"))
+					end
 				end
 			end
 		end
@@ -2621,6 +2626,23 @@ function gen_config(var)
 
 	local function add_rule_set(tab)
 		if tab and next(tab) and tab.tag and not rule_set_table[tab.tag] then
+			if tab.type == "local" and type(tab.path) == "string" and tab.path ~= "" then
+				if not ((fs.stat(tab.path, "size") or 0) > 0) then
+					fs.mkdirr("/tmp/etc/kwall_tmp")
+					local empty_rs = "/tmp/etc/kwall_tmp/empty_ruleset.json"
+					if not ((fs.stat(empty_rs, "size") or 0) > 0) then
+						fs.writefile(empty_rs, '{"version":1,"rules":[]}')
+					end
+					if not NO_RUN and run_in_global then
+						api.log("  ! 本地规则集缓存缺失 (" .. tostring(tab.path) .. ")，已临时挂载空占位集保障冷启动不断网")
+					end
+					local safe_tab = api.clone(tab)
+					safe_tab.format = "source"
+					safe_tab.path = empty_rs
+					rule_set_table[tab.tag] = safe_tab
+					return
+				end
+			end
 			rule_set_table[tab.tag] = tab
 		end
 	end
@@ -4044,6 +4066,20 @@ function gen_config(var)
 							dns_rule.server = srv_tag
 						end
 						if value.fakedns then
+							-- Prevent RFC 9460 HTTPS/SVCB ipv4hint/ipv6hint direct leaks & 200ms remote DoH stalls on FakeIP domains
+							local fakedns_svcb_rule = api.clone(dns_rule)
+							fakedns_svcb_rule.query_type = { "HTTPS", "SVCB" }
+							fakedns_svcb_rule.action = "predefined"
+							fakedns_svcb_rule.rcode = "NOERROR"
+							if use_realip_dns_in then
+								fakedns_svcb_rule.inbound = { "dns-in" }
+							end
+							fakedns_svcb_rule.server = nil
+							fakedns_svcb_rule.rewrite_ttl = nil
+							fakedns_svcb_rule.disable_cache = nil
+							fakedns_svcb_rule.client_subnet = nil
+							table.insert(dns.rules, fakedns_svcb_rule)
+
 							local fakedns_dns_rule = api.clone(dns_rule)
 							if remote_strategy == "ipv4_only" then
 								fakedns_dns_rule.query_type = { "A" }
@@ -4112,6 +4148,13 @@ function gen_config(var)
 				table.insert(dns.rules, block_rule)
 			end
 			if remote_dns_fake then
+				-- Prevent RFC 9460 HTTPS/SVCB ipv4hint/ipv6hint direct leaks & 200ms remote DoH stalls on FakeIP domains
+				table.insert(dns.rules, {
+					action = "predefined",
+					rcode = "NOERROR",
+					inbound = use_realip_dns_in and { "dns-in" } or nil,
+					query_type = { "HTTPS", "SVCB" },
+				})
 				-- When default is not direct and enable fakedns, default DNS use FakeDNS.
 				local fakedns_dns_rule = {
 					action = "route",

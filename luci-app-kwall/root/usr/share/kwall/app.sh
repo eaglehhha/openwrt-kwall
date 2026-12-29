@@ -992,7 +992,10 @@ socks_node_switch() {
 		fi
 		(
 			exec 7>"${LOCK_PATH}/${CONFIG}_socks_switch_${flag}.lock"
-			flock -x -w 20 7 || exit 1
+			kwl_flock_wait 7 20 || {
+				echolog "节点切换获取互斥锁超时 (${LOCK_PATH}/${CONFIG}_socks_switch_${flag}.lock)，跳过本次切换。"
+				exit 1
+			}
 
 			if [ "$flag" = "socks_failover" ] && [ "$(get_cache_var "FAILOVER_BACKEND")" = "clash_api" ]; then
 				local api_port=$(get_cache_var "CLASH_API_PORT")
@@ -1020,7 +1023,7 @@ socks_node_switch() {
 						rm -rf "$TMP_PATH/socks_failover"*.json "$TMP_PATH/socks_failover"*.log 2>/dev/null
 						local fo_log="socks_failover.log"
 						[ "$(config_n_get @global[0] log_node 0)" = "0" ] && fo_log=""
-						LOG_FILE="/dev/null" run_socks flag=socks_failover node=$new_node bind=127.0.0.1 socks_port=$fo_port config_file=socks_failover.json log_file=$fo_log 7>&-
+						( LOG_FILE="/dev/null"; run_socks flag=socks_failover node=$new_node bind=127.0.0.1 socks_port=$fo_port config_file=socks_failover.json log_file=$fo_log ) 7>&-
 						local w_ext=0
 						while [ "$w_ext" -lt 10 ]; do
 							[ "$(check_port_exists "$fo_port" tcp)" != "0" ] && break
@@ -1129,7 +1132,7 @@ collect_overdue_boot_subscriptions() {
 	[ -z "$now" ] && now=$(date +%s 2>/dev/null || echo 0)
 	[ "$now" -lt 1700000000 ] 2>/dev/null && return 1
 	local cfgids="" item wm iv max_age last_up last_st
-	for item in $(uci -q show "${CONFIG}" | sed -n 's/^'"${CONFIG}"'\.\([^.=]*\)=subscribe_list$/\1/p'); do
+	for item in $( { uci -q -N show "${CONFIG}" 2>/dev/null || uci -q show "${CONFIG}"; } | sed -n 's/^'"${CONFIG}"'\.\([^.=]*\)=subscribe_list$/\1/p'); do
 		wm=$(config_n_get "$item" update_week_mode "")
 		[ -z "$wm" ] || [ "$wm" = "0" ] || [ "$wm" = "stop" ] && continue
 		case "$wm" in
@@ -1294,7 +1297,9 @@ start_crontab() {
 
 	mkdir -p "$LOCK_PATH" 2>/dev/null
 	(
-		command exec 6>"${LOCK_PATH}/${CONFIG}_cron.lock" 2>/dev/null && flock -x -w 10 6
+		if command exec 6>"${LOCK_PATH}/${CONFIG}_cron.lock" 2>/dev/null; then
+			kwl_flock_wait 6 10 || exit 1
+		fi
 
 		clean_crontab
 
@@ -1374,7 +1379,7 @@ start_crontab() {
 		local TMP_SUB_PATH=$TMP_PATH/sub_crontabs
 		mkdir -p "$TMP_SUB_PATH"
 		local item remark sub_update_week_mode sub_update_time_mode sub_iv
-		for item in $(uci show ${CONFIG} | grep "=subscribe_list" | cut -d '.' -sf 2 | cut -d '=' -sf 1); do
+		for item in $( { uci -q -N show ${CONFIG} 2>/dev/null || uci -q show ${CONFIG}; } | grep "=subscribe_list" | cut -d '.' -sf 2 | cut -d '=' -sf 1); do
 			sub_update_week_mode=$(config_n_get $item update_week_mode)
 			remark=$(config_n_get "$item" remark)
 			if [ "$sub_update_week_mode" = "8" ]; then
@@ -1401,15 +1406,15 @@ start_crontab() {
 			sub_jitter_m=$(calc_cron_jitter 17)
 			for name in $(ls "$TMP_SUB_PATH"); do
 				sub_update_week_mode=${name%_*}
-				cfgids=$(tr '\n' ',' < "$TMP_SUB_PATH/$name" | sed 's/,$//')
+				cfgids=$(tr '\n' ',' < "$TMP_SUB_PATH/$name" | sed 's/,$//; s/[^A-Za-z0-9_,@\[\]-]//g')
 				[ -n "$cfgids" ] || continue
 				if [ "$sub_update_week_mode" = "8" ]; then
 					sub_iv=${name#*_}
-					echo "${sub_jitter_m} */${sub_iv} * * * ${setsid_cmd}lua $APP_PATH/subscribe.lua start $cfgids cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "${sub_jitter_m} */${sub_iv} * * * ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>/etc/crontabs/root
 				else
 					sub_update_time_mode=$(printf '%s' "${name#*_}" | tr '-' ':')
 					local sub_t=$(build_time "$sub_update_week_mode" "$sub_update_time_mode")
-					echo "$sub_t ${setsid_cmd}lua $APP_PATH/subscribe.lua start $cfgids cron > /dev/null 2>&1 &" >>/etc/crontabs/root
+					echo "$sub_t ${setsid_cmd}lua $APP_PATH/subscribe.lua start '$cfgids' cron > /dev/null 2>&1 &" >>/etc/crontabs/root
 				fi
 			done
 			rm -rf "$TMP_SUB_PATH"
@@ -1427,7 +1432,9 @@ stop_crontab() {
 	[ "$1" = "cron" ] && return
 	mkdir -p "$LOCK_PATH" 2>/dev/null
 	(
-		command exec 6>"${LOCK_PATH}/${CONFIG}_cron.lock" 2>/dev/null && flock -x -w 10 6
+		if command exec 6>"${LOCK_PATH}/${CONFIG}_cron.lock" 2>/dev/null; then
+			kwl_flock_wait 6 10 || exit 1
+		fi
 		clean_crontab
 		[ -x /etc/init.d/cron ] && /etc/init.d/cron restart 6>&- >/dev/null 2>&1
 	)
@@ -1861,6 +1868,19 @@ start() {
 
 	start_crontab "$1"
 	kwall_config_guard_backup
+	if [ ! -f "${TMP_PATH}/.logbook_boot_checked" ]; then
+		mkdir -p "${TMP_PATH}" 2>/dev/null
+		: > "${TMP_PATH}/.logbook_boot_checked"
+		if [ -f "/etc/kwall/.run_sentinel" ]; then
+			lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.unclean_exit', 'warn', 'system', '检测到路由器上次在服务运行期间发生非正常重启（断电、复位或内核 OOM），本次开机已自动恢复代理管线。', true)" >/dev/null 2>&1
+		fi
+	fi
+	if [ "$ENABLED_DEFAULT_ACL" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; then
+		if [ ! -f "/etc/kwall/.run_sentinel" ]; then
+			mkdir -p /etc/kwall 2>/dev/null
+			printf '%s\n' "$(date +%s 2>/dev/null || echo 1)" > /etc/kwall/.run_sentinel 2>/dev/null
+		fi
+	fi
 	lua -e "local api = require 'luci.kwall.api'; pcall(api.save_hot_reload_snapshot, 'full_reload')" >/dev/null 2>&1
 	echolog "运行完成！\n"
 
@@ -1879,20 +1899,28 @@ record_config_check_rejected() {
 		_reason=$(sed -E 's/\x1b\[[0-9;]*m//g; s/^.*FATAL\[[^]]*\][[:space:]]*//' "$_err_src" 2>/dev/null | awk 'NF { line=$0 } END { print line }' | cut -c 1-200)
 	fi
 	[ -z "$_reason" ] && _reason="${_fallback_msg:-Sing-Box check failed}"
+	_reason=$(KWALL_RAW_ERR="$_reason" lua -e "local api = require 'luci.kwall.api'; local r = os.getenv('KWALL_RAW_ERR') or ''; local ok, ex = pcall(api.explain_core_startup_error, r); io.write((ok and ex and ex ~= '') and ex or r)" 2>/dev/null || printf '%s' "$_reason")
 	printf '%s|%s\n' "$(date +%s)" "$_reason" > "${TMP_PATH}/config_check_rejected"
+	KWALL_REJ_MSG="$_reason" lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'config.rejected', 'error', 'sing-box', '新配置预校验未通过，已拦截切换并保留原运行核心：' .. (os.getenv('KWALL_REJ_MSG') or ''), false)" >/dev/null 2>&1
 }
 
 stop() {
+	if [ -z "$KWALL_RESTART" ]; then
+		rm -f "/etc/kwall/.run_sentinel" 2>/dev/null
+		lua -e "local api = require 'luci.kwall.api'; pcall(api.sync_logbook_to_flash)" >/dev/null 2>&1
+	fi
 	rm -f "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/config_check_rejected" 2>/dev/null
 	clean_log
 	eval_cache_var
 	[ -f "$APP_PATH/nftables.sh" ] && ( . "$APP_PATH/nftables.sh"; nft_stop )
 	delete_ip2route
-	for _mp in $(busybox pgrep -f "${CONFIG}/monitor\.sh" 2>/dev/null); do
+	for _mp in $(busybox pgrep -f "${CONFIG}/(monitor|socks_auto_switch|lease2hosts)\.sh" 2>/dev/null); do
 		busybox pgrep -P "$_mp" 2>/dev/null | xargs -r kill -9 >/dev/null 2>&1
 		kill -9 "$_mp" >/dev/null 2>&1
 	done
+	busybox pgrep -af "${CONFIG}/app\.sh[[:space:]]+run_socks" 2>/dev/null | awk -v self="$$" '$1 != self {print $1}' | xargs -r kill -9 >/dev/null 2>&1
 	busybox pgrep -af "${CONFIG}/" | awk '! /app\.sh|subscribe\.lua|rule_update\.lua|server_app\.lua|ujail/{print $1}' | xargs -r kill -9 >/dev/null 2>&1
+	busybox pgrep -af "${TMP_PATH}/(test_node_|url_test_|ul_test_|bin/)" 2>/dev/null | awk -v self="$$" '$1 != self {print $1}' | xargs -r kill -9 >/dev/null 2>&1
 	stop_crontab "$1"
 	for _dconf in $GLOBAL_DNSMASQ_CONF /tmp/dnsmasq.d/dnsmasq-${CONFIG}.conf /tmp/dnsmasq.*.d/dnsmasq-${CONFIG}.conf "${GLOBAL_ACL_PATH}/dnsmasq.conf"; do
 		[ -n "$_dconf" ] && [ -e "$_dconf" ] && rm -rf "$_dconf" 2>/dev/null
@@ -2242,6 +2270,7 @@ arg1=$1
 shift
 fast_core_reload() {
 	eval_cache_var
+	[ "$(config_n_get @global[0] enabled 0)" = "1" ] || return 1
 	[ "$ENABLED_DEFAULT_ACL" = "1" ] || return 1
 	[ -n "$SINGBOX_BIN" ] && [ "$SINGBOX_VER_OK" = "1" ] || return 1
 	busybox pgrep -af "${TMP_PATH}/bin/" 2>/dev/null | grep 'default' | grep -q 'global' || return 1

@@ -1267,6 +1267,13 @@ end
 
 log("规则更新完毕...\n")
 write_rule_state(rule_had_error and "error" or (rule_had_warn and "warn" or "ok"))
+if rule_had_error then
+	pcall(api.record_logbook_event, "rule.update", "error", "rules", "部分分流规则集拉取或校验失败，已保留本地旧版本规则继续运行。", false)
+elseif reboot == 1 then
+	pcall(api.record_logbook_event, "rule.update", "info", "rules", "分流规则集检测到新版本并已完成热更新替换。", false)
+else
+	pcall(api.record_logbook_recovery, "rule.update", "rules", "分流规则集拉取已恢复正常（当前均为最新版本）。")
+end
 
 local has_any_scheduled = (sched_gfwlist == "1" or sched_chnroute == "1" or sched_chnroute6 == "1" or sched_chnlist == "1" or sched_geosite == "1")
 local covers_all_scheduled = has_any_scheduled
