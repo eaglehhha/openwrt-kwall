@@ -9624,3 +9624,30 @@ msgstr "中国大陆 IPv4 (chnroute)"
 
 msgid "China IPv6 (chnroute6)"
 msgstr "中国大陆 IPv6 (chnroute6)"
+
+msgid "Physical WAN direct DNS returned a suspected GFW-poisoned / decoy IP (%s) for %s. Entry Route Trace bypasses the proxy tunnel to inspect physical ISP hops to your proxy node's first-hop entry; click Active Node Entry to trace your proxy underlay path, or switch to Domain Shunt to test proxied routing."
+msgstr "物理 WAN 直连 DNS 返回了疑似抢答/污染地址 %s（目标域名 %s）。「入口路由」专用于绕过代理隧道、探测宽带到代理节点第一跳入口的运营商跳数；排查代理底层路径请点击「当前节点入口」，验证代理隧道分流请切换至「域名分流」。"
+
+msgid "Tracing %s directly over physical WAN (bypassing the proxy tunnel). Overseas websites may be dropped at the ISP international gateway; click Active Node Entry to trace your proxy server's ISP path, or switch to Domain Shunt to test proxied access."
+msgstr "当前正在物理 WAN 下直连追踪 %s（已绕过代理隧道），海外网站在跨境出口可能被丢包阻断；排查宽带到代理节点的运营商跳数请点击「当前节点入口」，验证代理访问请切换至「域名分流」。"
+
+msgid "Entry targets"
+msgstr "入口目标"
+
+msgid "AliDNS 223.5.5.5"
+msgstr "阿里云 223.5.5.5"
+
+msgid "DNSPod 119.29.29.29"
+msgstr "腾讯 119.29.29.29"
+
+msgid "Bypasses proxy tunnel to inspect physical broadband ISP hops"
+msgstr "绕过代理隧道，直测宽带物理出口跳数"
+
+msgid "Leave blank to trace active proxy node entry, or enter an entry server IP / hostname"
+msgstr "留空默认追踪当前节点第一跳入口，也可输入节点入口 IP 或中转域名"
+
+msgid "Trace Active Node Entry"
+msgstr "改测当前节点入口"
+
+msgid "Diagnose via Domain Shunt"
+msgstr "改用域名分流诊断"

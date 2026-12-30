@@ -2908,8 +2908,8 @@ local function entry_exit_chain_info()
 
 	local clash_proxies = nil
 	if default_acl_on then
-		local ok_cp, cp_res = clash_api_request("GET", "/proxies")
-		if ok_cp and type(cp_res) == "table" and type(cp_res.proxies) == "table" then
+		local cp_res = clash_api_request("GET", "/proxies")
+		if type(cp_res) == "table" and type(cp_res.proxies) == "table" then
 			clash_proxies = cp_res.proxies
 		end
 	end

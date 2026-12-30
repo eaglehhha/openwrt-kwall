@@ -6,7 +6,7 @@ local core_label = has_singbox and "Sing-Box" or translate("Node")
 local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r92" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r93" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",
@@ -992,13 +992,21 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 						<input id="pw_diag_inp" class="cbi-input-text" style="flex:1 1 280px;max-width:560px;margin:0 !important;" type="text" placeholder="<%:Enter domain or IP to diagnose / trace (leave blank in Entry Trace mode to trace active first-hop entry)%>" onkeydown="if(event.key==='Enter'){event.preventDefault();pwRunUnifiedPrimaryAction();}" />
 						<input class="btn cbi-button cbi-button-apply" type="button" id="pw_diag_btn" style="margin:0 !important;" onclick="pwRunUnifiedPrimaryAction()" value="<%:Diagnose Now%>" />
 					</div>
-					<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;">
+					<div id="pw_diag_quick_domain" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;">
 						<span style="opacity:0.72;"><%:Quick targets%>:</span>
 						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('chatgpt.com');return false;">chatgpt.com</a>
 						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('claude.ai');return false;">claude.ai</a>
 						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('netflix.com');return false;">netflix.com</a>
 						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.google.com');return false;">google.com</a>
 						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.bilibili.com');return false;">bilibili.com</a>
+					</div>
+					<div id="pw_diag_quick_trace" style="display:none;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;">
+						<span style="opacity:0.72;"><%:Entry targets%>:</span>
+						<a href="#" class="pw-pill pw-pill-blue" onclick="pwQuickEntryTrace('entry');return false;">📡 <%:Active Node Entry%></a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickEntryTrace('wan_ref');return false;">🏠 <%:AliDNS 223.5.5.5%></a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickEntryTrace('119.29.29.29');return false;">🏠 <%:DNSPod 119.29.29.29%></a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickEntryTrace('1.1.1.1');return false;">🌐 Cloudflare 1.1.1.1</a>
+						<span style="opacity:0.64;font-size:11.5px;margin-left:2px;">· <%:Bypasses proxy tunnel to inspect physical broadband ISP hops%></span>
 					</div>
 				</div>
 				<div id="pw_diag_result" style="display:none;"></div>
@@ -2231,6 +2239,12 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 				+ '<span><b><%:Target%>:</b> <span class="pw-priv-blur">' + pwEsc(res.target_label || "") + '</span> → <code class="pw-priv-blur">' + pwEsc(res.target_ip || "") + '</code></span>'
 				+ '<span><b><%:Physical Outbound%>:</b> <code>' + pwEsc(wanInfo) + '</code></span>'
 				+ '</div>'
+				+ (res.underlay_warning ? ('<div style="margin-bottom:10px;padding:9px 12px;border-radius:8px;border:1px solid rgba(217,119,6,0.38);background:rgba(245,158,11,0.09);font-size:12px;line-height:1.55;">'
+					+ '<div style="margin-bottom:6px;">⚠ ' + pwEsc(res.underlay_warning) + '</div>'
+					+ '<div style="display:flex;flex-wrap:wrap;gap:6px;">'
+					+ '<button type="button" class="pw-bare-btn pw-pill pw-pill-blue" style="cursor:pointer;font-size:11.5px;" onclick="pwQuickEntryTrace(\'entry\')">📡 <%:Trace Active Node Entry%></button>'
+					+ '<button type="button" class="pw-bare-btn pw-pill pw-pill-slate" style="cursor:pointer;font-size:11.5px;" onclick="pwSwitchDiagUnifiedMode(\'domain\')">🧭 <%:Diagnose via Domain Shunt%></button>'
+					+ '</div></div>') : '')
 				+ '<div style="overflow-x:auto;"><table class="table cbi-section-table" style="width:100%;font-size:12px;margin:0 !important;">'
 				+ '<thead><tr class="tr table-titles"><th class="th" style="width:54px;">TTL</th><th class="th" style="text-align:left;"><%:Hop IP%></th><th class="th" style="text-align:left;"><%:Segment%></th><th class="th" style="text-align:right;">RTT</th><th class="th" style="width:130px;"></th></tr></thead>'
 				+ '<tbody>' + rowsHtml + '</tbody></table></div>'
@@ -3652,11 +3666,35 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			var el = document.getElementById("pw_dmode_" + k);
 			if (el) el.classList.toggle("is-on", k === pwDiagUnifiedMode);
 		});
+		var isTrace = (pwDiagUnifiedMode === "trace");
+		var qDom = document.getElementById("pw_diag_quick_domain");
+		var qTr = document.getElementById("pw_diag_quick_trace");
+		if (qDom) qDom.style.display = isTrace ? "none" : "flex";
+		if (qTr) qTr.style.display = isTrace ? "flex" : "none";
+		var inp = document.getElementById("pw_diag_inp");
+		if (inp) {
+			inp.placeholder = isTrace
+				? "<%:Leave blank to trace active proxy node entry, or enter an entry server IP / hostname%>"
+				: "<%:Enter domain or IP to diagnose / trace (leave blank in Entry Trace mode to trace active first-hop entry)%>";
+		}
 		var btn = document.getElementById("pw_diag_btn");
 		if (btn) {
-			if (pwDiagUnifiedMode === "trace") btn.value = "<%:Trace Route%>";
+			if (isTrace) btn.value = "<%:Trace Route%>";
 			else if (pwDiagUnifiedMode === "matrix") btn.value = "<%:Run Route Matrix%>";
 			else btn.value = "<%:Diagnose Now%>";
+		}
+	};
+
+	window.pwQuickEntryTrace = function(targetKey) {
+		window.pwSyncDiagModeUI("trace");
+		var inp = document.getElementById("pw_diag_inp");
+		var btn = document.getElementById("pw_diag_btn");
+		if (targetKey === "entry" || targetKey === "wan_ref") {
+			if (inp && targetKey === "entry") inp.value = "";
+			window.pwRunEntryRouteTrace(targetKey, btn);
+		} else {
+			if (inp) inp.value = targetKey;
+			window.pwRunEntryRouteTrace("input", btn);
 		}
 	};
 
@@ -3670,8 +3708,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 		if (mode === "matrix") {
 			window.pwRunMatrixSelfCheck();
 		} else if (mode === "trace") {
-			var q = (document.getElementById("pw_diag_inp")?.value || "").trim();
-			window.pwRunEntryRouteTrace(q ? "input" : "entry", document.getElementById("pw_diag_btn"));
+			window.pwRunEntryRouteTrace("entry", document.getElementById("pw_diag_btn"));
 		} else {
 			var qd = (document.getElementById("pw_diag_inp")?.value || "").trim();
 			if (qd) pwRunDiag();
