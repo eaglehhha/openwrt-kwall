@@ -37,7 +37,7 @@ local is_this_active_shunt = (cur_global_node == current_node_id)
 local is_service_enabled = (m:get("@global[0]", "enabled") == "1")
 local is_global_running = (is_this_active_shunt and is_service_enabled)
 
-local o_cl = s:taboption("rules", DummyValue, "_custom_pin_lists_panel", "")
+local o_cl = s:taboption("pin_lists", DummyValue, "_custom_pin_lists_panel", "")
 o_cl.template = m:template_path("/include/custom_pin_lists")
 o_cl.rawhtml = true
 o_cl.section_id = section_id
@@ -459,7 +459,7 @@ o.cfgvalue = function(self, section)
 	local badges = ""
 	if section == "spl_pin_block" or section == "spl_pin_direct" or section == "spl_pin_proxy" then
 		badges = badges .. string.format(
-			' <button type="button" class="pw-bare-btn pw-pill pw-pill-blue" style="font-size:11px;padding:1px 6px;cursor:pointer;" onclick="if(window.pwFocusCustomListsPanel)window.pwFocusCustomListsPanel()" title="%s">📝 %s</button>',
+			' <button type="button" class="pw-bare-btn pw-pill pw-pill-blue" style="font-size:11px;padding:1px 6px;cursor:pointer;" onclick="if(window.pwOpenPinListsTab)window.pwOpenPinListsTab()" title="%s">📝 %s</button>',
 			pcdata(translate("Synced with Custom Direct / Proxy / Block Lists above — click to batch edit")),
 			pcdata(translate("Synced Custom List")))
 	end

@@ -9843,3 +9843,12 @@ msgstr "快捷黑白名单"
 
 msgid "Direct %d · Proxy %d · Block %d (Active)"
 msgstr "直连 %d · 代理 %d · 屏蔽 %d（生效中）"
+
+msgid "Simple Shunt Top-Priority Synced"
+msgstr "简洁分流置顶规则同源"
+
+msgid "Single-Node & Shunt Shared"
+msgstr "单节点与分流模式通用"
+
+msgid "View Shunt Rules Table"
+msgstr "查看分流规则表"

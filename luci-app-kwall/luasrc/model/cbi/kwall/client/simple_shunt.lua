@@ -162,10 +162,22 @@ s.dynamic = false
 s.description = api.get_singbox_version_alert_html()
 
 s:tab("rules", translate("Shunt Rules"))
+s:tab("pin_lists", translate("Custom Shunt Lists"))
 s:tab("topology", translate("Shunt Topology"))
 s:tab("params", translate("Shunt Parameters"))
-local _req_spl_tab = http.formvalue("tab")
-s.selected_tab = (_req_spl_tab == "params" and "params") or (_req_spl_tab == "topology" and "topology") or "rules"
+local _req_spl_tab = http.formvalue("tab") or ""
+local _open_lists_req = (http.formvalue("open_lists") == "1")
+if _req_spl_tab == "params" then
+	s.selected_tab = "params"
+elseif _req_spl_tab == "topology" then
+	s.selected_tab = "topology"
+elseif _req_spl_tab == "pin_lists" or _open_lists_req then
+	s.selected_tab = "pin_lists"
+elseif _req_spl_tab == "rules" then
+	s.selected_tab = "rules"
+else
+	s.selected_tab = (global_node == current_node_id) and "rules" or "pin_lists"
+end
 
 local o_topo = s:taboption("topology", DummyValue, "_shunt_topology_canvas", "")
 o_topo.template = m:template_path("/include/shunt_topology")
@@ -467,17 +479,15 @@ o_banner.cfgvalue = function()
 		end
 	end
 
-	local cl_btn = is_global_this
-		and string.format(
-			[[<button class="btn cbi-button cbi-button-neutral" type="button" onclick="window.pwToggleCustomListsPanel && window.pwToggleCustomListsPanel()">📝 %s</button> ]],
-			xml.pcdata(translate("Quick Custom Lists")))
-		or ""
+	local cl_btn = string.format(
+		[[<button class="btn cbi-button cbi-button-neutral" type="button" onclick="if(window.pwOpenPinListsTab)window.pwOpenPinListsTab()">📝 %s</button> ]],
+		xml.pcdata(translate("Custom Shunt Lists")))
 	local drawer_btns = cl_btn .. string.format(
-		[[<button class="btn cbi-button cbi-button-add" type="button" onclick="if(window.pwToggleSnShuntFold)window.pwToggleSnShuntFold(true);window.pwOpenShuntDrawer && window.pwOpenShuntDrawer('__new__', false)">+ %s</button>]],
+		[[<button class="btn cbi-button cbi-button-add" type="button" onclick="window.pwOpenShuntDrawer && window.pwOpenShuntDrawer('__new__', false)">+ %s</button>]],
 		xml.pcdata(translate("Quick New Rule")))
 
 	local urltest_btn = string.format(
-		[[<button class="btn cbi-button cbi-button-edit" type="button" onclick="if(window.pwToggleSnShuntFold)window.pwToggleSnShuntFold(true);window.pwUrlTestShuntNode && window.pwUrlTestShuntNode(this)" title="%s">⚡ %s</button>]],
+		[[<button class="btn cbi-button cbi-button-edit" type="button" onclick="window.pwUrlTestShuntNode && window.pwUrlTestShuntNode(this)" title="%s">⚡ %s</button>]],
 		xml.pcdata(translate("2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors")),
 		xml.pcdata(translate("URL Test")))
 	act_html = drawer_btns .. " " .. urltest_btn .. (act_html ~= "" and (" " .. act_html) or "")
@@ -945,9 +955,9 @@ o_banner.cfgvalue = function()
 				}
 			};
 			window.pwScrollToShuntTable = function() {
-				var fold = document.getElementById("pw_sn_shunt_fold_wrap");
-				if (fold && window.pwFocusCustomListsPanel) {
-					window.pwFocusCustomListsPanel();
+				var pl = document.getElementById("pw_pin_lists_panel");
+				if (pl && pl.getAttribute("data-shunt-sel") === "0" && window.pwOpenPinListsTab) {
+					window.pwOpenPinListsTab();
 					return;
 				}
 				var tbl = document.getElementById("cbi-kwall-simple_shunt_rule");
@@ -1133,7 +1143,6 @@ o_banner.cfgvalue = function()
 					});
 			};
 			window.pwScrollToDefaultOutbound = function() {
-				if (window.pwToggleSnShuntFold) window.pwToggleSnShuntFold(true);
 				var el = document.getElementById("cbi-kwall-%s-default_node") || document.querySelector('[id$="default_node.main"]');
 				if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
 			};

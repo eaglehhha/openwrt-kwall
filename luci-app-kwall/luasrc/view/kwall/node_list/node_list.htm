@@ -66,9 +66,9 @@ end
 <% if need_sort then -%>
 <script src="<%=resource%>/view/<%=appname%>/Sortable.min.js?v=<%=pcdata(api.get_version())%>"></script>
 <% end -%>
-<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r100"></script>
+<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r102"></script>
 <script src="<%=resource%>/view/<%=appname%>/qrcode.min.js?v=<%=pcdata(api.get_version())%>"></script>
-<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r100"></script>
+<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r102"></script>
 
 <style>
 /* Scoped strictly to #node_list so other CBI tables stay untouched */
@@ -3975,9 +3975,9 @@ tr.pw-row-hidden {
 				cbi_t_switch("<%=appname%>.nodes", target_group)
 			}
 
-			origin_group_node_order = {};
+			window.origin_group_node_order = {};
 			for (let group in group_nodes) {
-				origin_group_node_order[group] = get_node_order(group);
+				window.origin_group_node_order[group] = get_node_order(group);
 			}
 
 			if (localStorage && localStorage.length > 0) {

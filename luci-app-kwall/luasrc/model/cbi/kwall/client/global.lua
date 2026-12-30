@@ -751,7 +751,7 @@ end
 
 o = s:option(ListValue, "_returnhome_preset", translate("Proxy Routing Preset"),
 	translate("Mainland China domains and IPs tunnel through your return node with domestic DNS, while overseas local traffic goes direct. For media-only unlock (saving home upload bandwidth), switch Proxy Node to Simple Shunt.")
-	.. string.format(' <a href="%s" style="font-weight:600;text-decoration:underline;">%s →</a>', api.url("simple_shunt") .. "?open_lists=1", translate("Custom Shunt Lists")))
+	.. string.format(' <a href="%s" style="font-weight:600;text-decoration:underline;">%s →</a>', api.url("simple_shunt") .. "?tab=pin_lists", translate("Custom Shunt Lists")))
 o.default = (has_chnlist or has_chnroute) and "returnhome_chn" or "returnhome_global"
 if has_chnlist or has_chnroute then
 	o:value("returnhome_chn", translate("Mainland China Only (Recommended)"))

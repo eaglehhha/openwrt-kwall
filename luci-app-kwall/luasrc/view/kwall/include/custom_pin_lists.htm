@@ -3,15 +3,13 @@ local map = self.map
 local api = map.api
 local json = require "luci.jsonc"
 local config = map.config
-local section_id = self.section_id or "simpleshunt"
 local is_shunt_selected = self.is_shunt_selected and true or false
 local is_service_enabled = self.is_service_enabled and true or false
-local open_lists_req = self.open_lists_req and true or false
 local init_editor = self.init_editor or {}
 -%>
 <style>
 	.pw-cl-wrap {
-		margin: 4px 0 12px;
+		margin: 2px 0 10px;
 		border-radius: 10px;
 		border: 1px solid var(--pw-sub-border, rgba(127, 127, 127, 0.25));
 		background: var(--pw-sub-surface, rgba(127, 127, 127, 0.04));
@@ -22,10 +20,8 @@ local init_editor = self.init_editor or {}
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 8px 14px;
-		padding: 11px 15px;
-	}
-	.pw-cl-wrap.is-open .pw-cl-head {
+		gap: 10px 14px;
+		padding: 12px 16px;
 		border-bottom: 1px dashed rgba(127, 127, 127, 0.24);
 	}
 	.pw-cl-title-row {
@@ -33,14 +29,14 @@ local init_editor = self.init_editor or {}
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 7px;
-		font-size: 13.5px;
+		font-size: 14px;
 		font-weight: 700;
 	}
 	.pw-cl-sub {
 		font-size: 12px;
-		opacity: 0.78;
-		margin-top: 2px;
-		line-height: 1.45;
+		opacity: 0.8;
+		margin-top: 3px;
+		line-height: 1.48;
 	}
 	.pw-cl-toolbar {
 		display: flex;
@@ -49,13 +45,10 @@ local init_editor = self.init_editor or {}
 		gap: 6px;
 	}
 	.pw-cl-body {
-		padding: 12px 15px 14px;
-		display: none;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.pw-cl-wrap.is-open .pw-cl-body {
+		padding: 13px 16px 16px;
 		display: flex;
+		flex-direction: column;
+		gap: 11px;
 	}
 	.pw-cl-grid {
 		display: grid;
@@ -71,22 +64,22 @@ local init_editor = self.init_editor or {}
 		display: flex;
 		flex-direction: column;
 		gap: 7px;
-		padding: 11px 12px;
+		padding: 12px 13px;
 		border-radius: 9px;
 		border: 1px solid rgba(127, 127, 127, 0.24);
-		background: var(--pw-card-bg, rgba(255, 255, 255, 0.72));
+		background: var(--pw-card-bg, rgba(255, 255, 255, 0.75));
 		min-width: 0;
 		transition: border-color 0.15s ease, opacity 0.15s ease;
 	}
 	html[data-darkmode="true"] .pw-cl-card,
 	html[data-pw-dark="1"] .pw-cl-card {
-		background: rgba(15, 23, 42, 0.42);
+		background: rgba(15, 23, 42, 0.44);
 	}
 	.pw-cl-card.is-direct { border-top: 3px solid #16a34a; }
 	.pw-cl-card.is-proxy  { border-top: 3px solid #2563eb; }
 	.pw-cl-card.is-block  { border-top: 3px solid #dc2626; }
 	.pw-cl-card.is-paused { opacity: 0.68; }
-	.pw-cl-card.is-hit-ring { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35); }
+	.pw-cl-card.is-hit-ring { box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.38); }
 	.pw-cl-card-hdr {
 		display: flex;
 		flex-wrap: wrap;
@@ -103,8 +96,8 @@ local init_editor = self.init_editor or {}
 	}
 	.pw-cl-card-desc {
 		font-size: 11.5px;
-		opacity: 0.74;
-		line-height: 1.4;
+		opacity: 0.76;
+		line-height: 1.42;
 	}
 	.pw-cl-tools-row {
 		display: flex;
@@ -121,9 +114,9 @@ local init_editor = self.init_editor or {}
 		margin: 0 !important;
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 		font-size: 12px;
-		line-height: 1.5;
+		line-height: 1.52;
 		resize: vertical;
-		min-height: 136px;
+		min-height: 210px;
 	}
 	.pw-cl-lint {
 		display: none;
@@ -147,75 +140,43 @@ local init_editor = self.init_editor or {}
 		background: rgba(127, 127, 127, 0.05);
 		line-height: 1.45;
 	}
-	.pw-sn-fold-wrap {
-		margin-top: 8px;
-		border-radius: 10px;
-		border: 1px dashed var(--pw-sub-border, rgba(127, 127, 127, 0.30));
-		background: var(--pw-sub-surface, rgba(127, 127, 127, 0.03));
-	}
-	.pw-sn-fold-bar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px 14px;
-		padding: 10px 14px;
-		cursor: pointer;
-		user-select: none;
-	}
-	.pw-sn-fold-wrap.is-open > .pw-sn-fold-bar {
-		border-bottom: 1px dashed rgba(127, 127, 127, 0.24);
-	}
-	.pw-sn-fold-body {
-		display: none;
-		padding: 10px 12px 4px;
-	}
-	.pw-sn-fold-wrap.is-open > .pw-sn-fold-body {
-		display: block;
-	}
 </style>
 
 <input type="hidden" name="pw_pin_lists_dirty" id="pw_pin_lists_dirty" value="0" />
 <input type="hidden" name="pw_pin_lists_payload" id="pw_pin_lists_payload" value="" />
 
-<div id="pw_pin_lists_panel" class="pw-cl-wrap<%=(not is_shunt_selected or open_lists_req) and ' is-open' or ''%>">
+<div id="pw_pin_lists_panel" class="pw-cl-wrap is-open" data-shunt-sel="<%=is_shunt_selected and '1' or '0'%>">
 	<div class="pw-cl-head">
-		<div style="flex:1 1 320px;min-width:0;cursor:pointer;" onclick="if(window.pwToggleCustomListsPanel)window.pwToggleCustomListsPanel()">
+		<div style="flex:1 1 320px;min-width:0;">
 			<div class="pw-cl-title-row">
 				<span>📝 <%:Custom Direct / Proxy / Block Lists%></span>
+				<% if is_shunt_selected then %>
+				<span class="pw-pill pw-pill-blue" style="font-size:11px;"><%:Simple Shunt Top-Priority Synced%></span>
+				<% else %>
+				<span class="pw-pill pw-pill-green" style="font-size:11px;"><%:Single-Node & Shunt Shared%></span>
+				<% end %>
 				<span id="pw_cl_sum_direct" class="pw-pill pw-pill-green" style="font-size:11px;"></span>
 				<span id="pw_cl_sum_proxy" class="pw-pill pw-pill-blue" style="font-size:11px;"></span>
 				<span id="pw_cl_sum_block" class="pw-pill pw-pill-slate" style="font-size:11px;"></span>
 				<span id="pw_cl_dirty_pill" class="pw-pill pw-pill-amber" style="display:none;font-size:11px;">● <%:Unsaved edits%></span>
 			</div>
 			<div class="pw-cl-sub">
-				<% if not is_shunt_selected then %>
 				<%:Active in Single-Node & Simple Shunt modes. Supports domains, URLs, and IPv4/IPv6 CIDRs mixed in the same box (one per line; priority: Block > Direct > Proxy).%>
-				<% else %>
-				<%:Directly backed by top-priority rules (Pinned Block / Pinned Direct / Pinned Proxy) in the table below — zero duplicate files or hidden overrides.%>
+				<% if is_shunt_selected then %>
+				<button type="button" class="pw-bare-btn" style="font-weight:600;text-decoration:underline;cursor:pointer;margin-left:4px;" onclick="if(window.pwSwitchFlatShuntTab)window.pwSwitchFlatShuntTab('rules','<%=api.url('simple_shunt')%>?tab=rules')"><%:View Shunt Rules Table%> →</button>
 				<% end %>
 			</div>
 		</div>
 		<div class="pw-cl-toolbar">
-			<button type="button" id="pw_cl_toggle_btn" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;" onclick="window.pwToggleCustomListsPanel()">
-				<%=(not is_shunt_selected or open_lists_req) and translate("Collapse") or translate("Batch Edit")%>
-			</button>
+			<input type="search" id="pw_cl_search_inp" class="cbi-input-text" style="width:210px !important;max-width:100%;margin:0 !important;height:31px !important;min-height:31px !important;padding:2px 9px !important;font-size:12px;" placeholder="🔍 <%:Find domain or IP in lists...%>" oninput="window.pwFilterCustomLists(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.pwJumpNextCustomListMatch();}" />
+			<span id="pw_cl_search_stat" style="font-size:11.5px;opacity:0.78;"></span>
+			<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:4px 10px;font-size:12px;" title="<%:Auto-extract pasted URLs, normalize wildcards, and deduplicate across lists (Block > Direct > Proxy)%>" onclick="window.pwFormatAndDedupeCustomLists(true)">✨ <%:Clean & Dedupe%></button>
+			<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:4px 10px;font-size:12px;" onclick="window.pwSaveCustomLists(false, this)"><%:Save Draft%></button>
+			<button type="button" id="pw_cl_apply_btn" class="btn cbi-button cbi-button-apply" style="margin:0 !important;padding:4px 12px;font-size:12px;" onclick="window.pwSaveCustomLists(true, this)"><%:Save & Apply Now%></button>
 		</div>
 	</div>
 
 	<div class="pw-cl-body">
-		<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;">
-			<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1 1 240px;min-width:0;">
-				<input type="search" id="pw_cl_search_inp" class="cbi-input-text" style="width:230px !important;max-width:100%;margin:0 !important;height:30px !important;min-height:30px !important;padding:2px 9px !important;font-size:12px;" placeholder="🔍 <%:Find domain or IP in lists...%>" oninput="window.pwFilterCustomLists(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();window.pwJumpNextCustomListMatch();}" />
-				<span id="pw_cl_search_stat" style="font-size:11.5px;opacity:0.78;"></span>
-			</div>
-			<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
-				<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:3px 10px;font-size:12px;" title="<%:Auto-extract pasted URLs, normalize wildcards, and deduplicate across lists (Block > Direct > Proxy)%>" onclick="window.pwFormatAndDedupeCustomLists(true)">✨ <%:Clean & Dedupe%></button>
-				<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:3px 10px;font-size:12px;" onclick="window.pwSaveCustomLists(false, this)"><%:Save Draft%></button>
-				<button type="button" id="pw_cl_apply_btn" class="btn cbi-button cbi-button-apply" style="margin:0 !important;padding:3px 12px;font-size:12px;" onclick="window.pwSaveCustomLists(true, this)"><%:Save & Apply Now%></button>
-			</div>
-		</div>
-
 		<div id="pw_cl_cross_alert" class="pw-cl-lint" style="display:none;"></div>
 
 		<div class="pw-cl-grid">
@@ -240,7 +201,7 @@ local init_editor = self.init_editor or {}
 					</span>
 					<button type="button" class="pw-bare-btn" style="font-size:11px;opacity:0.68;cursor:pointer;" onclick="window.pwClearCustomListBox('direct')"><%:Clear%></button>
 				</div>
-				<textarea id="pw_cl_ta_direct" class="cbi-input-textarea pw-cl-ta" rows="6" oninput="window.pwOnCustomListEdit()" placeholder="baidu.com&#10;full:ipw.cn&#10;192.168.50.0/24"></textarea>
+				<textarea id="pw_cl_ta_direct" class="cbi-input-textarea pw-cl-ta" rows="10" oninput="window.pwOnCustomListEdit()" placeholder="baidu.com&#10;full:ipw.cn&#10;192.168.50.0/24"></textarea>
 				<div id="pw_cl_lint_direct" class="pw-cl-lint"></div>
 				<div id="pw_cl_inh_direct" class="pw-cl-inh"></div>
 			</div>
@@ -267,7 +228,7 @@ local init_editor = self.init_editor or {}
 					</span>
 					<button type="button" class="pw-bare-btn" style="font-size:11px;opacity:0.68;cursor:pointer;" onclick="window.pwClearCustomListBox('proxy')"><%:Clear%></button>
 				</div>
-				<textarea id="pw_cl_ta_proxy" class="cbi-input-textarea pw-cl-ta" rows="6" oninput="window.pwOnCustomListEdit()" placeholder="openai.com&#10;claude.ai&#10;91.108.4.0/22"></textarea>
+				<textarea id="pw_cl_ta_proxy" class="cbi-input-textarea pw-cl-ta" rows="10" oninput="window.pwOnCustomListEdit()" placeholder="openai.com&#10;claude.ai&#10;91.108.4.0/22"></textarea>
 				<div id="pw_cl_lint_proxy" class="pw-cl-lint"></div>
 				<div id="pw_cl_inh_proxy" class="pw-cl-inh"></div>
 			</div>
@@ -293,7 +254,7 @@ local init_editor = self.init_editor or {}
 					</span>
 					<button type="button" class="pw-bare-btn" style="font-size:11px;opacity:0.68;cursor:pointer;" onclick="window.pwClearCustomListBox('block')"><%:Clear%></button>
 				</div>
-				<textarea id="pw_cl_ta_block" class="cbi-input-textarea pw-cl-ta" rows="6" oninput="window.pwOnCustomListEdit()" placeholder="ad.example.com&#10;doubleclick.net&#10;203.0.113.99"></textarea>
+				<textarea id="pw_cl_ta_block" class="cbi-input-textarea pw-cl-ta" rows="10" oninput="window.pwOnCustomListEdit()" placeholder="ad.example.com&#10;doubleclick.net&#10;203.0.113.99"></textarea>
 				<div id="pw_cl_lint_block" class="pw-cl-lint"></div>
 				<div id="pw_cl_inh_block" class="pw-cl-inh"></div>
 			</div>
@@ -301,34 +262,12 @@ local init_editor = self.init_editor or {}
 	</div>
 </div>
 
-<% if not is_shunt_selected then %>
-<div id="pw_sn_shunt_fold_wrap" class="pw-sn-fold-wrap">
-	<div class="pw-sn-fold-bar" onclick="window.pwToggleSnShuntFold()">
-		<div style="flex:1 1 320px;min-width:0;">
-			<div style="display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px;font-weight:700;">
-				<span>🔀 <%:Multi-Channel Shunt Rules & Built-in Rule-Sets (.srs)%></span>
-				<span class="pw-pill pw-pill-slate" style="font-size:11px;">⏸ <%:Inactive in Single-Node Mode%></span>
-			</div>
-			<div style="font-size:12px;opacity:0.76;margin-top:2px;line-height:1.45;">
-				<%:Built-in .srs rule-sets (AdBlock / Streaming / AI Pool) and per-rule outbounds/fallbacks take effect only after switching to Simple Shunt. Expand below to pre-configure.%>
-			</div>
-		</div>
-		<button type="button" id="pw_sn_fold_btn" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;" onclick="event.stopPropagation();window.pwToggleSnShuntFold()">
-			<%:Expand Shunt Table%> ▾
-		</button>
-	</div>
-	<div id="pw_sn_shunt_fold_body" class="pw-sn-fold-body"></div>
-</div>
-<% end %>
-
 <script type="text/javascript">
 	//<![CDATA[
 	(function() {
 		const IS_SHUNT_SELECTED = <%=is_shunt_selected and "true" or "false"%>;
 		const IS_SERVICE_ENABLED = <%=is_service_enabled and "true" or "false"%>;
-		const OPEN_LISTS_REQ = <%=open_lists_req and "true" or "false"%>;
 		const CONFIG_NAME = "<%=config%>";
-		const SECTION_ID = "<%=section_id%>";
 		const CL_DATA_URL = "<%=api.url('pin_lists_data')%>";
 		const CL_SAVE_URL = "<%=api.url('pin_lists_save')%>";
 		const INIT_EDITOR = <%=(json.stringify(init_editor)):gsub("</", "<\\/")%>;
@@ -559,6 +498,14 @@ local init_editor = self.init_editor or {}
 			if (pill) pill.style.display = isDirty ? "inline-flex" : "none";
 		}
 
+		function syncFlatTabBadge(totalPinCount) {
+			const bdg = document.getElementById("pw_sft_pin_badge");
+			if (!bdg) return;
+			const n = Number(totalPinCount) || 0;
+			bdg.textContent = String(n);
+			bdg.style.display = n > 0 ? "" : "none";
+		}
+
 		function formatCountText(domCnt, ipCnt) {
 			if (domCnt === 0 && ipCnt === 0) return "0";
 			const parts = [];
@@ -639,9 +586,12 @@ local init_editor = self.init_editor or {}
 			const inhDir = (clState.direct && clState.direct.inherited_count) || 0;
 			const inhPrx = (clState.proxy && clState.proxy.inherited_count) || 0;
 			const inhBlk = (clState.block && clState.block.inherited_count) || 0;
-			if (sumDir) sumDir.textContent = "<%:Direct%> " + (parsed.direct.domains.length + parsed.direct.ip_cidrs.length + inhDir);
-			if (sumPrx) sumPrx.textContent = "<%:Proxy%> " + (parsed.proxy.domains.length + parsed.proxy.ip_cidrs.length + inhPrx);
-			if (sumBlk) sumBlk.textContent = "<%:Block%> " + (parsed.block.domains.length + parsed.block.ip_cidrs.length + inhBlk);
+			const cDir = parsed.direct.domains.length + parsed.direct.ip_cidrs.length;
+			const cPrx = parsed.proxy.domains.length + parsed.proxy.ip_cidrs.length;
+			const cBlk = parsed.block.domains.length + parsed.block.ip_cidrs.length;
+			if (sumDir) sumDir.textContent = "<%:Direct%> " + (cDir + inhDir);
+			if (sumPrx) sumPrx.textContent = "<%:Proxy%> " + (cPrx + inhPrx);
+			if (sumBlk) sumBlk.textContent = "<%:Block%> " + (cBlk + inhBlk);
 
 			const crossEl = document.getElementById("pw_cl_cross_alert");
 			if (crossEl) {
@@ -671,6 +621,9 @@ local init_editor = self.init_editor or {}
 			});
 			renderInheritedFootnotes(clState);
 			evaluateAndRenderLint();
+			if (typeof clState.total_pin === "number") {
+				syncFlatTabBadge(clState.total_pin);
+			}
 			if (resetDirty) syncHiddenFormPayload(false);
 		}
 
@@ -735,7 +688,7 @@ local init_editor = self.init_editor or {}
 			} else if (isSuffix) {
 				replacement = curLine.replace(/\/\d+$/, "") + token;
 			} else {
-				replacement = curLine.replace(/^(full:|domain:|keyword:|regexp:)/i, "") ;
+				replacement = curLine.replace(/^(full:|domain:|keyword:|regexp:)/i, "");
 				replacement = token + replacement;
 			}
 			ta.value = val.slice(0, lineStart) + replacement + val.slice(lineEnd);
@@ -797,21 +750,10 @@ local init_editor = self.init_editor or {}
 			}
 		};
 
-		window.pwToggleCustomListsPanel = function(forceOpen) {
-			const wrap = document.getElementById("pw_pin_lists_panel");
-			const btn = document.getElementById("pw_cl_toggle_btn");
-			if (!wrap) return;
-			const nextOpen = (typeof forceOpen === "boolean") ? forceOpen : !wrap.classList.contains("is-open");
-			wrap.classList.toggle("is-open", nextOpen);
-			if (btn) btn.textContent = nextOpen ? "<%:Collapse%>" : "<%:Batch Edit%>";
-			try { sessionStorage.setItem("kwall_cl_open_" + (IS_SHUNT_SELECTED ? "shunt" : "sn"), nextOpen ? "1" : "0"); } catch (e) {}
-			if (nextOpen && forceOpen === true) {
-				wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
-			}
-		};
-
 		window.pwFocusCustomListsPanel = function() {
-			window.pwToggleCustomListsPanel(true);
+			if (window.pwOpenPinListsTab) {
+				window.pwOpenPinListsTab();
+			}
 			const wrap = document.getElementById("pw_pin_lists_panel");
 			if (wrap) wrap.scrollIntoView({ behavior: "smooth", block: "start" });
 		};
@@ -860,7 +802,6 @@ local init_editor = self.init_editor or {}
 						syncHiddenFormPayload(false);
 					}
 
-					// Sync existing table rows in-place if present
 					if (res.summaries) {
 						Object.keys(PIN_RIDS).forEach(function(k) {
 							const rid = PIN_RIDS[k];
@@ -875,8 +816,6 @@ local init_editor = self.init_editor or {}
 					}
 
 					const rowTopologyChanged = ((res.created_rids && res.created_rids.length > 0) || (res.deleted_rids && res.deleted_rids.length > 0));
-					const foldWrap = document.getElementById("pw_sn_shunt_fold_wrap");
-					const tableVisible = IS_SHUNT_SELECTED || (foldWrap && foldWrap.classList.contains("is-open"));
 
 					let msg = applyNow
 						? (IS_SERVICE_ENABLED ? ("✓ <%:Custom lists saved & applied%>") : ("✓ <%:Custom lists saved%>"))
@@ -894,9 +833,9 @@ local init_editor = self.init_editor or {}
 						window.pwRunShuntTry();
 					}
 
-					if (rowTopologyChanged && tableVisible) {
+					if (rowTopologyChanged && IS_SHUNT_SELECTED) {
 						setTimeout(function() {
-							if (window.pwReloadKeepingTab) window.pwReloadKeepingTab("rules");
+							if (window.pwReloadKeepingTab) window.pwReloadKeepingTab("pin_lists");
 							else window.location.reload();
 						}, 320);
 					}
@@ -907,59 +846,9 @@ local init_editor = self.init_editor or {}
 				});
 		};
 
-		// Single-Node Mode: fold multi-channel Default Outbound & .srs Shunt Rules table cleanly below Custom Lists
-		window.pwToggleSnShuntFold = function(forceOpen) {
-			const wrap = document.getElementById("pw_sn_shunt_fold_wrap");
-			const btn = document.getElementById("pw_sn_fold_btn");
-			if (!wrap) return;
-			const nextOpen = (typeof forceOpen === "boolean") ? forceOpen : !wrap.classList.contains("is-open");
-			wrap.classList.toggle("is-open", nextOpen);
-			if (btn) btn.textContent = nextOpen ? "<%:Collapse Shunt Table%> ▴" : "<%:Expand Shunt Table%> ▾";
-			try { sessionStorage.setItem("kwall_sn_fold_open", nextOpen ? "1" : "0"); } catch (e) {}
-		};
-
-		window.pwSyncSnShuntFoldMount = function() {
-			if (IS_SHUNT_SELECTED) return;
-			const foldWrap = document.getElementById("pw_sn_shunt_fold_wrap");
-			const foldBody = document.getElementById("pw_sn_shunt_fold_body");
-			if (!foldWrap || !foldBody) return;
-			["default_node", "default_fallback_nodes", "default_proxy_tag"].forEach(function(opt) {
-				const row = document.getElementById("cbi-" + CONFIG_NAME + "-" + SECTION_ID + "-" + opt);
-				if (row && row.parentElement !== foldBody) {
-					foldBody.appendChild(row);
-				}
-			});
-			const shuntInner = document.getElementById("cbi-" + CONFIG_NAME + "-simple_shunt_rule");
-			if (shuntInner) {
-				const cand = (shuntInner.closest && shuntInner.closest(".cbi-section")) || shuntInner;
-				const shuntCard = (cand !== shuntInner && cand.querySelector && cand.querySelector(".cbi-tabcontainer")) ? shuntInner : cand;
-				if (shuntCard && shuntCard.parentElement !== foldBody && !(shuntCard.contains && shuntCard.contains(foldBody))) {
-					foldBody.appendChild(shuntCard);
-				}
-			}
-		};
-
 		document.addEventListener("DOMContentLoaded", function() {
 			populateFromEditorState(INIT_EDITOR, true);
 
-			if (!OPEN_LISTS_REQ) {
-				try {
-					const savedOpen = sessionStorage.getItem("kwall_cl_open_" + (IS_SHUNT_SELECTED ? "shunt" : "sn"));
-					if (savedOpen === "1" || savedOpen === "0") {
-						window.pwToggleCustomListsPanel(savedOpen === "1");
-					}
-				} catch (e) {}
-			}
-			if (!IS_SHUNT_SELECTED) {
-				window.pwSyncSnShuntFoldMount();
-				try {
-					if (sessionStorage.getItem("kwall_sn_fold_open") === "1") {
-						window.pwToggleSnShuntFold(true);
-					}
-				} catch (e) {}
-			}
-
-			// Support Ctrl+S / Cmd+S inside the 3 custom list textareas
 			const panel = document.getElementById("pw_pin_lists_panel");
 			if (panel) {
 				panel.addEventListener("keydown", function(ev) {
