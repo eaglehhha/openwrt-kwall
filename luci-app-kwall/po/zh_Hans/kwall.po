@@ -9861,3 +9861,18 @@ msgstr "查看简洁分流"
 
 msgid "Pre-configure default outbound and multi-channel shunt rules below: click 'Save & Apply' to save rules only, or 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt."
 msgstr "可在下方预配默认出站与各场景分流规则：点击底部「保存并应用」仅保存分流配置，点击右下角「保存并切换为简洁分流」立即启用简洁分流。"
+
+msgid "Click 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt."
+msgstr "点击右下角「保存并切换为简洁分流」立即启用简洁分流。"
+
+msgid "Invalid view mode."
+msgstr "无效的视图模式。"
+
+msgid "Switch between Multi-Column Compact Card View and Table View (saved as default in config)"
+msgstr "切换多列紧凑卡片视图与表格视图（点击即保存为默认配置）"
+
+msgid "Default view saved to config: Card Mode"
+msgstr "默认视图已写入配置：卡片模式"
+
+msgid "Default view saved to config: Table Mode"
+msgstr "默认视图已写入配置：表格模式"

@@ -4,9 +4,11 @@ local section_tag = api.is_js_luci() and "div" or "fieldset"
 local has_singbox = api.finded_com("sing-box")
 local core_label = has_singbox and "Sing-Box" or translate("Node")
 local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
+local node_on = (api.uci_get_c("@global[0]", "log_node") ~= "0")
+local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r105" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r108" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",
@@ -747,7 +749,13 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 
 <div class="cbi-map" id="cbi-<%=api.appname%>-log">
 	<ul class="cbi-tabmenu pw-log-tabmenu" id="pw_log_tabs">
-		<li class="cbi-tab" data-log-type="main">
+		<li class="cbi-tab" data-log-type="logbook">
+			<a href="#" onclick="this.blur(); pwSwitchLogTab('logbook'); return false;">
+				<span><%:Event Logbook%></span>
+				<span id="pw_logbook_tab_cnt" class="pw-pill pw-pill-amber" style="display:none;margin-left:5px;font-size:10.5px;padding:0 5px;line-height:1.45;">0</span>
+			</a>
+		</li>
+		<li class="cbi-tab-disabled" data-log-type="main">
 			<a href="#" onclick="this.blur(); pwSwitchLogTab('main'); return false;">
 				<span class="pw-log-dot is-on"></span>
 				<span><%:Service Log%></span>
@@ -755,13 +763,13 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 		</li>
 		<li class="cbi-tab-disabled" data-log-type="node">
 			<a href="#" onclick="this.blur(); pwSwitchLogTab('node'); return false;">
-				<span class="pw-log-dot" id="pw_dot_node"></span>
+				<span class="pw-log-dot <%=node_on and 'is-on' or ''%>" id="pw_dot_node"></span>
 				<span><%:Core Log%></span>
 			</a>
 		</li>
 		<li class="cbi-tab-disabled" data-log-type="dns">
 			<a href="#" onclick="this.blur(); pwSwitchLogTab('dns'); return false;">
-				<span class="pw-log-dot" id="pw_dot_dns"></span>
+				<span class="pw-log-dot <%=dns_on and 'is-on' or ''%>" id="pw_dot_dns"></span>
 				<span><%:DNS Log%></span>
 			</a>
 		</li>
@@ -769,12 +777,6 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			<a href="#" onclick="this.blur(); pwSwitchLogTab('failover'); return false;">
 				<span class="pw-log-dot <%=fo_on and 'is-on' or ''%>" id="pw_dot_fo"></span>
 				<span><%:Smart Optimal%></span>
-			</a>
-		</li>
-		<li class="cbi-tab-disabled" data-log-type="logbook">
-			<a href="#" onclick="this.blur(); pwSwitchLogTab('logbook'); return false;">
-				<span><%:Event Logbook%></span>
-				<span id="pw_logbook_tab_cnt" class="pw-pill pw-pill-amber" style="display:none;margin-left:5px;font-size:10.5px;padding:0 5px;line-height:1.45;">0</span>
 			</a>
 		</li>
 		<li class="cbi-tab-disabled" data-log-type="conns">
@@ -824,7 +826,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 				</div>
 			</div>
 
-			<div class="pw-log-toolbar" id="pw_main_log_toolbar">
+			<div class="pw-log-toolbar" id="pw_main_log_toolbar" style="display:none;">
 				<div class="pw-log-toolbar-left">
 					<button type="button" class="btn cbi-button cbi-button-neutral" onclick="pwClearLogView()" title="<%:Clear current screen view without deleting the log file on disk; newly arriving lines will continue displaying%>">🧹 <%:Clear View%></button>
 					<input class="btn cbi-button cbi-button-remove" type="button" onclick="pwClearLog()" title="<%:Truncate and empty the log file on router storage%>" value="<%:Clear logs%>" />
@@ -871,7 +873,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 				</div>
 			</div>
 
-			<div id="log_textarea" class="pw-log-viewer"></div>
+			<div id="log_textarea" class="pw-log-viewer" style="display:none;"></div>
 
 			<div id="pw_conns_panel" style="display:none;">
 				<div id="pw_conn_route_bar" style="display:none;margin-bottom:10px;padding:10px 13px;border-radius:8px;border:1px solid var(--pw-sub-border,rgba(127,127,127,0.22));background:var(--pw-sub-surface,rgba(127,127,127,0.05));">
@@ -1037,7 +1039,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 				</div>
 				<textarea id="pw_rcfg_textarea" class="cbi-input-textarea" rows="30" wrap="off" readonly="readonly" style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;line-height:1.48;"></textarea>
 			</div>
-			<div id="pw_logbook_panel" style="display:none;">
+			<div id="pw_logbook_panel" style="display:block;">
 				<div class="pw-log-toolbar" style="margin-bottom:10px;">
 					<div class="pw-log-toolbar-left">
 						<button type="button" class="btn cbi-button cbi-button-neutral" onclick="pwFetchLogbook(true)">↻ <%:Refresh%></button>
@@ -1126,7 +1128,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 <script type="text/javascript">
 	//<![CDATA[
 	try { if (window.localStorage && localStorage.getItem("kwl_privacy_mask") === "1") document.documentElement.setAttribute("data-kwl-privacy", "1"); } catch (e) {}
-	var pwCurLogType = "main";
+	var pwCurLogType = "logbook";
 	setTimeout(function() { XHR.get('<%=api.url("trace_session_action")%>', { act: "status" }, function(x, r) { if (r && r.ok && window.pwSyncTraceSessionBanner) window.pwSyncTraceSessionBanner(r.trace_session); }); }, 150);
 	var pwFirstLoadDone = false;
 	var pwRawContent = "";
@@ -1142,7 +1144,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			if (t === "conn") return "conns";
 			if (t === "main" || t === "node" || t === "dns" || t === "failover" || t === "conns" || t === "diag" || t === "runtime_cfg" || t === "logbook") return t;
 		} catch (e) {}
-		return "main";
+		return "logbook";
 	}
 
 	var pwConnPaused = false;
@@ -4112,7 +4114,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			try {
 				var u = new URL(window.location.href);
 				u.searchParams.delete("tab");
-				if (type === "main") u.searchParams.delete("type");
+				if (type === "logbook") u.searchParams.delete("type");
 				else u.searchParams.set("type", type);
 				window.history.replaceState(null, "", u.pathname + (u.search || ""));
 			} catch (e) {}

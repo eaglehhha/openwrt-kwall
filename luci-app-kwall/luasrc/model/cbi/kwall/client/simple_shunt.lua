@@ -331,7 +331,7 @@ o_banner.cfgvalue = function()
 				end
 			end
 			g_name = g_name .. " (" .. p_lbl .. ")"
-			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Pre-configure default outbound and multi-channel shunt rules below: click 'Save & Apply' to save rules only, or 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt.")
+			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Click 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt.")
 		else
 			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Adjust rules below if needed, then click the button at the bottom right to save all settings on this page and switch to Simple Shunt mode.")
 		end
