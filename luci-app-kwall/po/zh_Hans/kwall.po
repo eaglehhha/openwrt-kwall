@@ -7108,6 +7108,9 @@ msgstr "仅拉取更新节点"
 msgid "Auto URL Test & Sort Fastest-First (Sink Timeouts Safely)"
 msgstr "自动真测速 + 按延迟升序重排（超时节点安全沉底，推荐）"
 
+msgid "Auto URL Test & Sort Fastest-First (Sink Timeouts Safely, Default)"
+msgstr "自动真测速 + 按延迟升序重排（超时节点安全沉底，推荐默认）"
+
 msgid "Auto URL Test, Clean Timed-Out Nodes (70% Outage Circuit-Breaker) & Sort"
 msgstr "自动真测速 + 剔除超时失效节点（含 70% 断网防误删熔断）+ 延迟重排"
 

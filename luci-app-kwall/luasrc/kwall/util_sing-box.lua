@@ -4496,9 +4496,7 @@ function gen_config(var)
 	end
 
 	local has_fakeip_srv = false
-	local dns_srv_cnt = 0
 	if dns and type(dns.servers) == "table" then
-		dns_srv_cnt = #dns.servers
 		for _, ds in ipairs(dns.servers) do
 			if type(ds) == "table" and (ds.type == "fakeip" or ds.inet4_range ~= nil or ds.inet6_range ~= nil) then
 				has_fakeip_srv = true
@@ -4507,9 +4505,6 @@ function gen_config(var)
 		end
 		if dns.fakeip and dns.fakeip.enabled then
 			has_fakeip_srv = true
-		end
-		if not NO_RUN and not dns.disable_cache and dns_srv_cnt > 1 then
-			dns.independent_cache = true
 		end
 	end
 
@@ -4529,10 +4524,7 @@ function gen_config(var)
 			experimental.cache_file.store_fakeip = true
 		end
 		if enable_dns_persist then
-			experimental.cache_file.store_rdrc = true
-			if use_optimistic_dns then
-				experimental.cache_file.store_dns = true
-			end
+			experimental.cache_file.store_dns = true
 		end
 		if enable_fip_persist or enable_dns_persist then
 			local mode_tag = has_fakeip_srv and "fip" or "rip"

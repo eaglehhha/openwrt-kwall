@@ -53,6 +53,19 @@ DIRECT_GID = 9922
 
 LOCK_PREFIX = "/var/lock/" .. c_config
 LOG_FILE = "/tmp/log/" .. c_config .. ".log"
+PROC_MEMINFO_PATH = "/proc/meminfo"
+
+function get_mem_available_kb()
+	local raw = PROC_MEMINFO_PATH and fs.access(PROC_MEMINFO_PATH) and fs.readfile(PROC_MEMINFO_PATH) or nil
+	if not raw or raw == "" then return nil end
+	local avail = tonumber(raw:match("MemAvailable:%s*(%d+)"))
+	if avail and avail > 0 then return avail end
+	local mf = tonumber(raw:match("MemFree:%s*(%d+)"))
+	if not mf then return nil end
+	local mb = tonumber(raw:match("Buffers:%s*(%d+)")) or 0
+	local mc = tonumber(raw:match("\nCached:%s*(%d+)")) or tonumber(raw:match("^Cached:%s*(%d+)")) or 0
+	return mf + mb + mc
+end
 TMP_PATH = "/tmp/etc/" .. c_config
 CACHE_PATH = TMP_PATH .. "_tmp"
 S_TMP_PATH = "/tmp/etc/" .. s_config
@@ -3728,6 +3741,97 @@ function migrate_legacy_configs(custom_uci, custom_cfg_name, custom_srv_cfg_name
 		client_changed = true
 	end
 
+	-- 4b. Heal orphan subscription nodes stranded under URL-host / placeholder group after profile-title auto-rename
+	local sub_remarks_map = {}
+	local placeholder_to_real_rmk = {}
+	local sub_cnt = 0
+	cur:foreach(cfg, "subscribe_list", function(sc)
+		local s_rmk = trim(tostring(sc.remark or ""))
+		if s_rmk ~= "" then
+			sub_cnt = sub_cnt + 1
+			sub_remarks_map[s_rmk:lower()] = s_rmk
+			local uhost = tostring(sc.url or ""):match("^https?://([^/%?:]+)") or ""
+			if uhost ~= "" and uhost:lower() ~= s_rmk:lower() then
+				placeholder_to_real_rmk[uhost:lower()] = s_rmk
+			end
+		end
+	end)
+	if sub_cnt > 0 then
+		if sub_cnt == 1 then
+			local only_rmk = next(sub_remarks_map) and sub_remarks_map[next(sub_remarks_map)] or nil
+			if only_rmk then
+				placeholder_to_real_rmk["remote profile"] = placeholder_to_real_rmk["remote profile"] or only_rmk
+				placeholder_to_real_rmk["订阅1"] = placeholder_to_real_rmk["订阅1"] or only_rmk
+			end
+		end
+		-- Remove any placeholder keys that actually belong to a live subscription remark
+		for ph_k, _ in pairs(placeholder_to_real_rmk) do
+			if sub_remarks_map[ph_k] then
+				placeholder_to_real_rmk[ph_k] = nil
+			end
+		end
+		if next(placeholder_to_real_rmk) then
+			local real_grp_by_rmk = {}
+			local real_grp_count = {}
+			local orphan_nodes = {}
+			cur:foreach(cfg, "nodes", function(nd)
+				local nid = nd[".name"]
+				local grp = trim(tostring(nd.group or ""))
+				local gl = grp:lower()
+				if nid and tostring(nd.add_mode or "") == "2" and grp ~= "" then
+					if sub_remarks_map[gl] then
+						real_grp_count[gl] = (real_grp_count[gl] or 0) + 1
+						if nd.remarks and nd.remarks ~= "" then
+							real_grp_by_rmk[gl .. "\0" .. tostring(nd.remarks)] = nid
+						end
+					elseif placeholder_to_real_rmk[gl] then
+						orphan_nodes[#orphan_nodes + 1] = { id = nid, sec = nd, real_rmk = placeholder_to_real_rmk[gl] }
+					end
+				end
+			end)
+			if #orphan_nodes > 0 then
+				local remap_id = {}
+				for _, item in ipairs(orphan_nodes) do
+					local target_rmk = item.real_rmk
+					local t_gl = target_rmk:lower()
+					if (real_grp_count[t_gl] or 0) == 0 then
+						-- Target subscription has 0 nodes (Screenshot 1 state): re-attach orphan node in place!
+						cur:set(cfg, item.id, "group", target_rmk)
+						client_changed = true
+					else
+						-- Target subscription already has nodes (Screenshot 2 state): carry over fav/locks, remap refs & delete ghost duplicate
+						local twin_id = item.sec.remarks and real_grp_by_rmk[t_gl .. "\0" .. tostring(item.sec.remarks)] or nil
+						if twin_id then
+							remap_id[item.id] = twin_id
+							if item.sec.is_fav == "1" then cur:set(cfg, twin_id, "is_fav", "1") end
+						end
+						if not (item.sec.user_edited and item.sec.user_edited ~= "" and not twin_id) then
+							cur:delete(cfg, item.id)
+							client_changed = true
+						else
+							cur:set(cfg, item.id, "group", target_rmk)
+							client_changed = true
+						end
+					end
+				end
+				if next(remap_id) then
+					cur:foreach(cfg, "global", function(g)
+						local gid = g[".name"]
+						if gid then
+							if g.node and remap_id[g.node] then cur:set(cfg, gid, "node", remap_id[g.node]) end
+							if g.udp_node and remap_id[g.udp_node] then cur:set(cfg, gid, "udp_node", remap_id[g.udp_node]) end
+						end
+					end)
+					cur:foreach(cfg, "simple_shunt_rule", function(sr)
+						if sr[".name"] and sr.node and remap_id[sr.node] then
+							cur:set(cfg, sr[".name"], "node", remap_id[sr.node])
+						end
+					end)
+				end
+			end
+		end
+	end
+
 	if client_changed then
 		cur:save(cfg)
 		cur:commit(cfg)
@@ -5795,7 +5899,50 @@ function select_optimal_quickstart_node(exclude_id, prefer_groups)
 		return nil, nil, { total = 0, probed = 0, alive = 0 }
 	end
 
-	-- Fast path: single imported node needs 0ms probing
+	-- Fast path 0: Reuse fresh real HTTP URLTest measurements (e.g. just completed by run_subscription_post_workflow)
+	local dcache = (type(read_delays_cache) == "function") and read_delays_cache() or nil
+	if type(dcache) == "table" and next(dcache) then
+		local now_dc = os.time() or 0
+		local url_alive_cnt, url_probed_cnt = 0, 0
+		local url_best_hk, url_best_hk_ms = nil, 999999
+		local url_best_any, url_best_any_ms, url_best_any_sc = nil, nil, 999999
+		for _, ent in ipairs(pool) do
+			local nid = ent.node and ent.node[".name"]
+			local drec = nid and dcache[nid] or nil
+			if type(drec) == "table" and (now_dc - (tonumber(drec.ts) or 0)) <= 300 then
+				url_probed_cnt = url_probed_cnt + 1
+				local dms = (drec.code == "ok") and tonumber(drec.ms) or nil
+				if dms and dms > 0 then
+					url_alive_cnt = url_alive_cnt + 1
+					if ent.tier == 0 then
+						if dms < url_best_hk_ms or (dms == url_best_hk_ms and ent.idx < url_best_hk.idx) then
+							url_best_hk_ms = dms
+							url_best_hk = ent
+						end
+					end
+					local sc = dms + (ent.penalty or 0)
+					if sc < url_best_any_sc or (sc == url_best_any_sc and ent.idx < url_best_any.idx) then
+						url_best_any_sc = sc
+						url_best_any_ms = dms
+						url_best_any = ent
+					end
+				end
+			end
+		end
+		if url_alive_cnt > 0 and (url_best_hk or url_best_any) then
+			local pick = url_best_hk or url_best_any
+			local pick_ms = url_best_hk and url_best_hk_ms or url_best_any_ms
+			return pick.node, pick_ms, {
+				total = #pool,
+				probed = url_probed_cnt,
+				alive = url_alive_cnt,
+				rtt = pick_ms,
+				mode = "http_urltest_optimal",
+			}
+		end
+	end
+
+	-- Fast path 1: single imported node needs 0ms probing
 	if #pool == 1 then
 		return pool[1].node, nil, { total = 1, probed = 0, alive = 1, mode = "single" }
 	end
@@ -8184,7 +8331,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 		if #slice == 0 then return {} end
 		local chk_f = work_dir .. "/chk.json"
 		fs.writefile(chk_f, build_cfg_for_slice(slice) or "{}")
-		local rc = sys.call(util.shellquote(sb_bin) .. " check -c " .. util.shellquote(chk_f) .. " >/dev/null 2>&1")
+		local rc = sys.call(util.shellquote(sb_bin) .. " check --disable-color -c " .. util.shellquote(chk_f) .. " >/dev/null 2>&1")
 		if rc == 0 then
 			return slice
 		end
@@ -8227,7 +8374,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 			local pid_f = work_dir .. "/sb.pid"
 			fs.writefile(run_f, build_cfg_for_slice(valid_sb_items) or "{}")
 			sys.call(string.format(
-				"(%s run -c %s >/dev/null 2>&1 & echo $! > %s)",
+				"(%s run --disable-color -c %s >/dev/null 2>&1 & echo $! > %s)",
 				util.shellquote(sb_bin),
 				util.shellquote(run_f),
 				util.shellquote(pid_f)
@@ -8356,8 +8503,20 @@ function run_batch_urltest(node_ids, opts)
 	if #clean_ids == 0 then return {} end
 
 	local all_results, remaining = try_batch_live_clash_delays(clean_ids)
+	local min_mem_kb = tonumber(opts.min_mem_avail_kb)
+	if #remaining > 0 and min_mem_kb and min_mem_kb > 0 then
+		local avail_kb = get_mem_available_kb()
+		if avail_kb and avail_kb < min_mem_kb then
+			opts._skipped_low_mem_kb = avail_kb
+			for _, nid in ipairs(remaining) do
+				all_results[nid] = { ok = false, code = "skip", skip_reason = "low_mem" }
+			end
+			remaining = {}
+		end
+	end
 	local probe_url = get_probe_url()
 	local chunk_size = math.min(20, math.max(4, tonumber(opts.chunk_size) or 18))
+	local r1_timeout = math.min(8, math.max(1, tonumber(opts.round1_timeout) or 3))
 	local now_ts = os.time() or 0
 
 	local function run_curl_round(items, work_dir, max_parallel, timeout_sec)
@@ -8425,7 +8584,7 @@ function run_batch_urltest(node_ids, opts)
 		for j = c_idx, c_end do slice[#slice + 1] = remaining[j] end
 		local chunk_res = run_batch_singbox_harness(slice, function(ready_items, res_tbl, work_dir)
 			-- Round 1: full chunk concurrency
-			local r1 = run_curl_round(ready_items, work_dir, math.min(#ready_items, 16), 3)
+			local r1 = run_curl_round(ready_items, work_dir, math.min(#ready_items, 16), r1_timeout)
 			local failed_items = {}
 			for _, it in ipairs(ready_items) do
 				local hit = r1[it.id]
@@ -8538,12 +8697,21 @@ function run_batch_udptest(node_ids, opts)
 end
 
 -- Post-Subscription Automated Workflow (Top 3: Auto-Test + 3-Circuit-Breaker Clean + Latency Sort)
-function run_subscription_post_workflow(sub_entries, is_cron, log_fn)
+function run_subscription_post_workflow(sub_entries, is_cron, log_fn, wf_opts)
 	if type(sub_entries) ~= "table" or #sub_entries == 0 then return { changed = false } end
+	wf_opts = type(wf_opts) == "table" and wf_opts or {}
+	local is_qs = wf_opts.quick_start and true or false
 	local logger = type(log_fn) == "function" and log_fn or log
+	if is_cron and not is_qs and uci_get_c("@global[0]", "enabled") ~= "1" then
+		logger("订阅工作流：全局代理当前处于停用状态，计划任务仅更新节点列表，跳过后台真连接测速。")
+		return { changed = false, active_changed = false, skipped_reason = "service_disabled" }
+	end
 	local cur = uci
 	local any_changed = false
 	local active_changed = false
+	local rh_mode = is_returnhome_mode()
+	local qs_max_nodes = tonumber(wf_opts.quickstart_max_nodes) or 48
+	local min_mem_kb = tonumber(wf_opts.min_mem_avail_kb) or 49152
 
 	-- Collect all protected referenced node IDs across Global, Shunt, Socks, URLTest, and Chain Proxy
 	local protected = {}
@@ -8591,22 +8759,63 @@ function run_subscription_post_workflow(sub_entries, is_cron, log_fn)
 				end
 			end)
 			if #grp_nodes > 0 and (not is_cron or #grp_nodes <= 120) then
-				local test_ids = {}
-				for _, nd in ipairs(grp_nodes) do
-					if not is_failover_info_node(nd.remarks or "") then
-						test_ids[#test_ids + 1] = nd[".name"]
+				local cand_entries = {}
+				for idx_n, nd in ipairs(grp_nodes) do
+					local nrmk = nd.remarks or ""
+					if not is_failover_info_node(nrmk) then
+						local tier = score_quickstart_affinity(nrmk, rh_mode)
+						local hmult = is_high_multiplier_node(nrmk) and 1 or 0
+						cand_entries[#cand_entries + 1] = { id = nd[".name"], tier = tier, hmult = hmult, orig = idx_n }
 					end
 				end
+				local total_cands = #cand_entries
+				local qs_capped = false
+				if is_qs and qs_max_nodes > 0 and total_cands > qs_max_nodes then
+					qs_capped = true
+					table.sort(cand_entries, function(a, b)
+						if a.hmult ~= b.hmult then return a.hmult < b.hmult end
+						if a.tier ~= b.tier then return a.tier < b.tier end
+						return a.orig < b.orig
+					end)
+				end
+				local test_ids = {}
+				local tested_set = {}
+				local limit_cnt = qs_capped and qs_max_nodes or total_cands
+				for i = 1, limit_cnt do
+					local nid = cand_entries[i].id
+					test_ids[#test_ids + 1] = nid
+					tested_set[nid] = true
+				end
 				if #test_ids > 0 then
-					logger(string.format("订阅工作流【%s】：正在批量真连接测速 %d 个节点...", rmk, #test_ids))
-					local t_res = run_batch_urltest(test_ids, { chunk_size = 18, retry_failed = true })
-					local ok_cnt, fail_cnt, best_ms = 0, 0, nil
+					if qs_capped then
+						logger(string.format("订阅工作流【%s】：快速导入共 %d 个节点，优先并发真测速前 %d 个高优先级节点以加速起网...", rmk, total_cands, #test_ids))
+					else
+						logger(string.format("订阅工作流【%s】：正在批量真连接测速 %d 个节点...", rmk, #test_ids))
+					end
+					local ut_opts = {
+						chunk_size = 18,
+						retry_failed = not qs_capped,
+						round1_timeout = qs_capped and 2 or 3,
+						min_mem_avail_kb = min_mem_kb,
+					}
+					local t_res = run_batch_urltest(test_ids, ut_opts)
+					if ut_opts._skipped_low_mem_kb then
+						logger(string.format(
+							"订阅工作流【%s】：可用内存较低（%d MB < %d MB），已跳过临时核心派生测速以防小内存设备 OOM。",
+							rmk,
+							math.floor(ut_opts._skipped_low_mem_kb / 1024 + 0.5),
+							math.floor(min_mem_kb / 1024 + 0.5)
+						))
+					end
+					local ok_cnt, fail_cnt, skip_cnt, best_ms = 0, 0, 0, nil
 					local dead_unprotected = {}
 					for _, nid in ipairs(test_ids) do
 						local r = t_res[nid]
 						if r and r.ok and r.ms then
 							ok_cnt = ok_cnt + 1
 							if not best_ms or r.ms < best_ms then best_ms = r.ms end
+						elseif r and r.code == "skip" then
+							skip_cnt = skip_cnt + 1
 						else
 							fail_cnt = fail_cnt + 1
 							if not protected[nid] then
@@ -8615,62 +8824,68 @@ function run_subscription_post_workflow(sub_entries, is_cron, log_fn)
 						end
 					end
 
-					local removed_cnt = 0
-					if wf == 2 and #dead_unprotected > 0 then
-						local fail_ratio = fail_cnt / math.max(1, #test_ids)
-						if ok_cnt == 0 or fail_ratio >= 0.70 then
-							logger(string.format("订阅工作流【%s】：触发防误删熔断（超时率 %d%% >= 70%%，疑似本地网络波动），已保留全部节点。", rmk, math.floor(fail_ratio * 100 + 0.5)))
-						else
-							for _, d_id in ipairs(dead_unprotected) do
-								cur:delete(c_config, d_id)
-								removed_cnt = removed_cnt + 1
-							end
-							any_changed = true
-						end
-					end
-
-					-- Collect remaining nodes in UCI order and sort group nodes ascending by measured latency (info/timeout sunk cleanly)
-					local all_sec_order = {}
-					local grp_positions = {}
-					local grp_remaining = {}
-					local idx_cursor = 0
-					uci_foreach_c("nodes", function(nd)
-						idx_cursor = idx_cursor + 1
-						local nid = nd[".name"]
-						all_sec_order[idx_cursor] = nid
-						if trim(tostring(nd.group or "")):lower() == rmk:lower() and not tostring(nd.protocol or ""):find("^_") then
-							grp_positions[#grp_positions + 1] = idx_cursor
-							local r = t_res[nid]
-							local sort_w
-							if is_failover_info_node(nd.remarks or "") then
-								sort_w = -1 -- Keep quota/expiry banner nodes pinned at top if user didn't filter them
-							elseif r and r.ok and r.ms then
-								sort_w = r.ms
+					local probed_cnt = ok_cnt + fail_cnt
+					if probed_cnt > 0 then
+						local removed_cnt = 0
+						if wf == 2 and not qs_capped and #dead_unprotected > 0 then
+							local fail_ratio = fail_cnt / math.max(1, probed_cnt)
+							if ok_cnt == 0 or fail_ratio >= 0.70 then
+								logger(string.format("订阅工作流【%s】：触发防误删熔断（超时率 %d%% >= 70%%，疑似本地网络波动），已保留全部节点。", rmk, math.floor(fail_ratio * 100 + 0.5)))
 							else
-								sort_w = 999999 + idx_cursor
+								for _, d_id in ipairs(dead_unprotected) do
+									cur:delete(c_config, d_id)
+									removed_cnt = removed_cnt + 1
+								end
+								any_changed = true
 							end
-							grp_remaining[#grp_remaining + 1] = { id = nid, w = sort_w, orig = idx_cursor }
 						end
-					end)
-					table.sort(grp_remaining, function(a, b)
-						if a.w ~= b.w then return a.w < b.w end
-						return a.orig < b.orig
-					end)
-					for pos_i, slot_idx in ipairs(grp_positions) do
-						if grp_remaining[pos_i] then
-							all_sec_order[slot_idx] = grp_remaining[pos_i].id
+
+						-- Collect remaining nodes in UCI order and sort group nodes ascending by measured latency
+						-- (online fastest-first -> unprobed/skipped preserved -> confirmed timeouts sunk cleanly)
+						local all_sec_order = {}
+						local grp_positions = {}
+						local grp_remaining = {}
+						local idx_cursor = 0
+						uci_foreach_c("nodes", function(nd)
+							idx_cursor = idx_cursor + 1
+							local nid = nd[".name"]
+							all_sec_order[idx_cursor] = nid
+							if trim(tostring(nd.group or "")):lower() == rmk:lower() and not tostring(nd.protocol or ""):find("^_") then
+								grp_positions[#grp_positions + 1] = idx_cursor
+								local r = t_res[nid]
+								local sort_w
+								if is_failover_info_node(nd.remarks or "") then
+									sort_w = -1 -- Keep quota/expiry banner nodes pinned at top if user didn't filter them
+								elseif r and r.ok and r.ms then
+									sort_w = r.ms
+								elseif not tested_set[nid] or (r and r.code == "skip") then
+									sort_w = 500000 + idx_cursor
+								else
+									sort_w = 999999 + idx_cursor
+								end
+								grp_remaining[#grp_remaining + 1] = { id = nid, w = sort_w, orig = idx_cursor }
+							end
+						end)
+						table.sort(grp_remaining, function(a, b)
+							if a.w ~= b.w then return a.w < b.w end
+							return a.orig < b.orig
+						end)
+						for pos_i, slot_idx in ipairs(grp_positions) do
+							if grp_remaining[pos_i] then
+								all_sec_order[slot_idx] = grp_remaining[pos_i].id
+							end
 						end
+						for new_i, sec_name in ipairs(all_sec_order) do
+							cur:reorder(c_config, sec_name, new_i - 1)
+						end
+						any_changed = true
+						logger(string.format(
+							"订阅工作流【%s】完成：可用 %d/%d%s%s，已按真实延迟升序重排。",
+							rmk, ok_cnt, probed_cnt,
+							best_ms and string.format("（最快 %dms）", best_ms) or "",
+							(removed_cnt > 0) and string.format("，已清理 %d 个失效节点", removed_cnt) or ""
+						))
 					end
-					for new_i, sec_name in ipairs(all_sec_order) do
-						cur:reorder(c_config, sec_name, new_i - 1)
-					end
-					any_changed = true
-					logger(string.format(
-						"订阅工作流【%s】完成：可用 %d/%d%s%s，已按真实延迟升序重排。",
-						rmk, ok_cnt, #test_ids,
-						best_ms and string.format("（最快 %dms）", best_ms) or "",
-						(removed_cnt > 0) and string.format("，已清理 %d 个失效节点", removed_cnt) or ""
-					))
 				end
 			end
 		end
@@ -10148,7 +10363,7 @@ function run_underlay_direct_harness(worker_fn)
 	local cfg_f = work_dir .. "/wan.json"
 	local pid_f = work_dir .. "/wan.pid"
 	fs.writefile(cfg_f, jsonc.stringify(cfg) or "{}")
-	sys.call(string.format("(%s run -c %s >/dev/null 2>&1 & echo $! > %s)", util.shellquote(sb_bin), util.shellquote(cfg_f), util.shellquote(pid_f)))
+	sys.call(string.format("(%s run --disable-color -c %s >/dev/null 2>&1 & echo $! > %s)", util.shellquote(sb_bin), util.shellquote(cfg_f), util.shellquote(pid_f)))
 	local sb_pid = tonumber(trim(fs.readfile(pid_f) or ""))
 	for _ = 1, 20 do
 		local s = nixio.socket("inet", "stream")

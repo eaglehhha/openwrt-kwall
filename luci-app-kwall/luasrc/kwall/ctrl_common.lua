@@ -54,7 +54,7 @@ local function read_tail_text(filepath, max_bytes)
 	end
 	local txt = f:read("*a") or ""
 	f:close()
-	return txt
+	return (txt:gsub("\27%[[%d;?]*[A-Za-z]", ""))
 end
 
 local NEIGHBOR_NFT_MAP = {

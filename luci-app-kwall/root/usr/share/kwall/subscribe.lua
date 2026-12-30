@@ -2352,9 +2352,26 @@ local function update_node(manual)
 		return false
 	end
 
+	local live_sub_remarks = {}
+	uci_foreach("subscribe_list", function(sc)
+		if sc.remark and sc.remark ~= "" then
+			live_sub_remarks[sc.remark:lower()] = true
+		end
+	end)
+
 	local group = {}
+	local renamed_grp_map = {}
 	for _, v in ipairs(nodeResult) do
-		group[v["remark"]:lower()] = true
+		local new_g = v["remark"]:lower()
+		group[new_g] = true
+		local old_rmk = v["sub_cfg"] and v["sub_cfg"]._renamed_from_remark or nil
+		if old_rmk and old_rmk ~= "" then
+			local old_g = old_rmk:lower()
+			if old_g ~= new_g and not live_sub_remarks[old_g] then
+				group[old_g] = true
+				renamed_grp_map[old_g] = new_g
+			end
+		end
 	end
 
 	local existing_sub_nodes = {}
@@ -2599,7 +2616,9 @@ local function update_node(manual)
 		for stale_id, _ in pairs(stale_sub_ids) do
 			local old_s = existing_sub_nodes[stale_id]
 			if old_s and old_s.remarks and old_s.remarks ~= "" then
-				local mig_k = tostring(old_s.group or ""):lower() .. "\0" .. tostring(old_s.remarks)
+				local old_gl = tostring(old_s.group or ""):lower()
+				local mapped_gl = renamed_grp_map[old_gl] or old_gl
+				local mig_k = mapped_gl .. "\0" .. tostring(old_s.remarks)
 				local target_nid = newly_added_by_grp_rmk[mig_k]
 				if target_nid then
 					if old_s.is_fav == "1" then uci_set(target_nid, "is_fav", "1") end
@@ -2994,6 +3013,57 @@ local execute = function()
 				end
 			end
 			if fs.access(tmp_file) then
+				local function sync_remark_from_sub_meta(cur_headers)
+					local raw_head = fs.access(tmp_file) and (fs.readfile(tmp_file) or ""):sub(1, 16384) or ""
+					local hm = type(parse_hiddify_sub_metadata) == "function" and parse_hiddify_sub_metadata(cur_headers, raw_head, base64Decode) or {}
+					local cand_title = api.trim(tostring(hm.title or ""))
+					if cand_title ~= "" and cand_title:lower() ~= "default" and cfgid and cfgid ~= "" then
+						local uhost = tostring(url or ""):match("^https?://([^/%?:]+)") or ""
+						local r_low = tostring(remark or ""):lower()
+						local h_low = uhost:lower()
+						local is_host_placeholder = (h_low ~= "") and (
+							r_low == h_low
+							or (r_low:sub(1, #h_low) == h_low and r_low:sub(#h_low + 1):match("^%d+$") ~= nil)
+						)
+						local is_auto_placeholder = (remark == "")
+							or (remark == cfgid)
+							or (r_low == "remote profile")
+							or (remark:match("^订阅%d*$") ~= nil)
+							or is_host_placeholder
+						if is_auto_placeholder then
+							local taken = {}
+							for _, sv in ipairs(subscribe_list) do
+								if sv[".name"] ~= cfgid and sv.remark and sv.remark ~= "" then
+									taken[sv.remark:lower()] = true
+								end
+							end
+							uci_foreach("subscribe_list", function(sc)
+								if sc[".name"] ~= cfgid and sc.remark and sc.remark ~= "" then
+									taken[sc.remark:lower()] = true
+								end
+							end)
+							local new_rmk = cand_title
+							if taken[new_rmk:lower()] then
+								local sfx = 2
+								while taken[(cand_title .. " " .. sfx):lower()] do sfx = sfx + 1 end
+								new_rmk = cand_title .. " " .. sfx
+							end
+							if new_rmk ~= remark then
+								if remark ~= "" and not value._renamed_from_remark then
+									value._renamed_from_remark = remark
+								end
+								remark = new_rmk
+								value.remark = new_rmk
+								uci_set(cfgid, "remark", new_rmk)
+								value._remark_autofilled = true
+							end
+						end
+					end
+					return hm
+				end
+
+				local hmeta = sync_remark_from_sub_meta(headers)
+
 				local function read_and_parse_sub_file()
 					if not url_is_local then
 						local qtmp = api.util.shellquote(tmp_file)
@@ -3043,12 +3113,20 @@ local execute = function()
 						local rc2, hc2, hd2 = curl(url, tmp_file, fb_ua, access_mode, value.custom_headers)
 						if rc2 == 0 and fs.access(tmp_file) then
 							value.http_code, headers = hc2, hd2
+							hmeta = sync_remark_from_sub_meta(headers)
 							parsed_nodes, resolver, sub_skipped = read_and_parse_sub_file()
 							if parsed_nodes and #parsed_nodes > 0 then break end
 						end
 					end
 				end
 				if parsed_nodes then
+					if remark ~= "" then
+						for _, pn in ipairs(parsed_nodes) do
+							if type(pn) == "table" and pn.group and pn.group ~= "default" and pn.group ~= remark then
+								pn.group = remark
+							end
+						end
+					end
 					value._auto_resolver = resolver
 					if cfgid and cfgid ~= "" and (#parsed_nodes > 0 or (sub_skipped and #sub_skipped > 0)) then
 						save_sub_skipped_entry(cfgid, sub_skipped)
@@ -3064,8 +3142,6 @@ local execute = function()
 						end
 					end
 					value._sub_dns_lbl = sub_dns_lbl
-					local raw_sub_body = fs.access(tmp_file) and (fs.readfile(tmp_file) or ""):sub(1, 16384) or ""
-					local hmeta = type(parse_hiddify_sub_metadata) == "function" and parse_hiddify_sub_metadata(headers, raw_sub_body, base64Decode) or {}
 					if hmeta.web_page_url or hmeta.support_url or hmeta.update_interval or hmeta.panel_notice then
 						subscribe_info[cfgid] = subscribe_info[cfgid] or {}
 						if hmeta.web_page_url then subscribe_info[cfgid].web_page_url = hmeta.web_page_url end
@@ -3074,15 +3150,6 @@ local execute = function()
 						if hmeta.panel_notice then
 							subscribe_info[cfgid].panel_text = hmeta.panel_notice.text
 							subscribe_info[cfgid].panel_style = hmeta.panel_notice.style
-						end
-					end
-					-- Auto-fill subscription remark from profile-title / Content-Disposition if user left default host/placeholder name
-					if hmeta.title and hmeta.title ~= "" and cfgid and cfgid ~= "" then
-						local uhost = tostring(url or ""):match("^https?://([^/%?:]+)") or ""
-						if remark == "" or remark == cfgid or remark == "Remote Profile" or (uhost ~= "" and remark:lower() == uhost:lower()) then
-							remark = hmeta.title
-							value.remark = hmeta.title
-							uci_set(cfgid, "remark", hmeta.title)
 						end
 					end
 					-- 优先提取标准 Clash 订阅响应头（及正文前 10 行 #subscription-userinfo 内联注释头）中的账户用量与到期时间
@@ -3199,6 +3266,7 @@ local execute = function()
 		local info_changed = update_subscribe_info()
 		local status_changed = false
 		for _, sv in ipairs(subscribe_list) do
+			if sv._remark_autofilled then status_changed = true end
 			local cid = sv[".name"]
 			if cid and cid ~= "" and sv._sub_dns_lbl ~= nil and uci_get(cid) then
 				local old_sd = uci_get(cid, "sub_dns") or ""
@@ -3260,6 +3328,41 @@ local execute = function()
 				summary = (#sum_parts > 0) and table.concat(sum_parts, " · ") or "订阅同步完成",
 			})
 		end
+		if nodes_changed or next(info_changed) or status_changed then
+			uci_save(true)
+			if nodes_changed and active_outbound_changed then
+				restart_required = true
+			end
+			for _, value in ipairs(subscribe_list) do
+				if info_changed[value[".name"]] then
+					log(string.format('刷新订阅【%s】账户用量与到期时间信息。', (value.remark or "")))
+				end
+			end
+		end
+
+		if sub_ok_cnt > 0 and api.run_subscription_post_workflow then
+			local global_wf = tonumber(uci_get("@global_subscribe[0]", "post_update_workflow") or "1") or 1
+			local wf_subs = {}
+			for _, value in ipairs(subscribe_list) do
+				local sid = value[".name"]
+				local raw_wf = value.post_update_workflow
+				local eff_wf = (not raw_wf or raw_wf == "" or raw_wf == "global") and global_wf or (tonumber(raw_wf) or 0)
+				if eff_wf >= 1 and value.remark and value.remark ~= "" then
+					wf_subs[#wf_subs + 1] = {
+						id = sid,
+						remark = value.remark,
+						workflow = eff_wf,
+					}
+				end
+			end
+			if #wf_subs > 0 then
+				local ok_wf, wf_res = pcall(api.run_subscription_post_workflow, wf_subs, arg[3] == "cron", log, { quick_start = quick_start })
+				if ok_wf and type(wf_res) == "table" and wf_res.active_changed then
+					restart_required = true
+				end
+			end
+		end
+
 		local quick_start_ready = false
 		if quick_start then
 			if sub_ok_cnt > 0 then
@@ -3278,7 +3381,7 @@ local execute = function()
 				if keep_virtual then
 					first_node = api.get_first_normal_node(nil, pref_grps)
 				else
-					log("一键导入：正在并发测速预筛最优低延迟节点...")
+					log("一键导入：正在择优低延迟可用节点...")
 					first_node, chosen_rtt, qs_stats = api.select_optimal_quickstart_node(nil, pref_grps)
 				end
 				if first_node then
@@ -3288,7 +3391,9 @@ local execute = function()
 							uci_set("@global[0]", "node", first_node[".name"])
 							uci_set("@global[0]", "flush_set", "1")
 						end
-						api.arm_quickstart_calibration(first_node[".name"])
+						if not (qs_stats and qs_stats.mode == "http_urltest_optimal") then
+							api.arm_quickstart_calibration(first_node[".name"])
+						end
 					end
 					local cur_mode = uci_get("@global[0]", "dns_mode")
 					if cur_mode == "sing-box" and not has_singbox then
@@ -3297,7 +3402,7 @@ local execute = function()
 					local chosen_label = keep_virtual and (cur_sec.remarks or cur_nid) or (first_node.remarks or first_node[".name"])
 					local total_avail = (qs_stats and qs_stats.total) or 1
 					if not keep_virtual and chosen_rtt and chosen_rtt > 0 and total_avail > 1 then
-						log(string.format("一键导入智能择优：已从 %d 个可用节点中优选【%s】(%dms)，已自动开启主开关（启动后将在后台完成端到端延迟校准）。", total_avail, chosen_label, chosen_rtt))
+						log(string.format("一键导入智能择优：已从 %d 个可用节点中优选【%s】(%dms)，已自动开启主开关。", total_avail, chosen_label, chosen_rtt))
 					else
 						log("一键导入：已自动开启主开关，代理节点已选中：" .. chosen_label)
 					end
@@ -3307,7 +3412,9 @@ local execute = function()
 						total = total_avail,
 						ts = os.time() or 0,
 					})
+					uci_save(true)
 					quick_start_ready = true
+					restart_required = true
 				else
 					sub_ok_cnt = 0
 					sub_fail_cnt = sub_fail_cnt + 1
@@ -3315,37 +3422,6 @@ local execute = function()
 				end
 			else
 				log("一键导入：订阅失败，未自动启动 KWall，请检查订阅地址或网络连接。")
-			end
-		end
-		if nodes_changed or next(info_changed) or status_changed or quick_start_ready then
-			uci_save(true)
-			restart_required = (nodes_changed and active_outbound_changed) or quick_start_ready
-			for _, value in ipairs(subscribe_list) do
-				if info_changed[value[".name"]] then
-					log(string.format('刷新订阅【%s】账户用量与到期时间信息。', (value.remark or "")))
-				end
-			end
-		end
-		if not quick_start_ready and api.run_subscription_post_workflow then
-			local global_wf = tonumber(uci_get("@global_subscribe[0]", "post_update_workflow") or "0") or 0
-			local wf_subs = {}
-			for _, value in ipairs(subscribe_list) do
-				local sid = value[".name"]
-				local raw_wf = value.post_update_workflow
-				local eff_wf = (not raw_wf or raw_wf == "" or raw_wf == "global") and global_wf or (tonumber(raw_wf) or 0)
-				if eff_wf >= 1 and value.remark and value.remark ~= "" then
-					wf_subs[#wf_subs + 1] = {
-						id = sid,
-						remark = value.remark,
-						workflow = eff_wf,
-					}
-				end
-			end
-			if #wf_subs > 0 then
-				local ok_wf, wf_res = pcall(api.run_subscription_post_workflow, wf_subs, arg[3] == "cron", log)
-				if ok_wf and type(wf_res) == "table" and wf_res.active_changed then
-					restart_required = true
-				end
 			end
 		end
 	end

@@ -1292,6 +1292,7 @@ local function node_overview_data()
 		end
 	end)
 
+	local global_post_wf = tostring(uci_get("@global_subscribe[0]", "post_update_workflow") or "1")
 	local subs = {}
 	uci_foreach("subscribe_list", function(s)
 		local sid = s[".name"]
@@ -1323,6 +1324,7 @@ local function node_overview_data()
 			update_time_mode = s.update_time_mode or "04:30",
 			update_interval_mode = s.update_interval_mode or "12",
 			post_update_workflow = s.post_update_workflow or "global",
+			eff_post_update_workflow = (not s.post_update_workflow or s.post_update_workflow == "" or s.post_update_workflow == "global") and global_post_wf or tostring(s.post_update_workflow),
 			filter_discard_list = type(s.filter_discard_list) == "table" and s.filter_discard_list or (s.filter_discard_list and { s.filter_discard_list } or {}),
 			filter_keep_list = type(s.filter_keep_list) == "table" and s.filter_keep_list or (s.filter_keep_list and { s.filter_keep_list } or {}),
 			access_mode = s.access_mode or "",
@@ -1388,6 +1390,7 @@ local function node_overview_data()
 		fav_count = total_fav_nodes,
 		tested_ok = total_tested_ok,
 		subscriptions = subs,
+		global_post_update_workflow = global_post_wf,
 		pools = pools,
 		protocols = proto_counts,
 		delays_cache = delays_cache,
@@ -2415,7 +2418,7 @@ local function test_chain_proxy()
 	end
 
 	fs.writefile(cfg_file, cfg_json)
-	local chk_out = api.trim(luci.sys.exec(util.shellquote(bin_path) .. " check -c " .. util.shellquote(cfg_file) .. " 2>&1; printf '\n__RC=%d' $?") or "")
+	local chk_out = api.trim(luci.sys.exec(util.shellquote(bin_path) .. " check --disable-color -c " .. util.shellquote(cfg_file) .. " 2>&1; printf '\n__RC=%d' $?") or "")
 	local chk_rc = tonumber(chk_out:match("__RC=(%d+)%s*$") or "1") or 1
 	if chk_rc ~= 0 then
 		local clean_chk = api.trim(chk_out:gsub("__RC=%d+%s*$", "")):sub(1, 240)
@@ -2427,7 +2430,7 @@ local function test_chain_proxy()
 		})
 		return
 	end
-	luci.sys.call(string.format("(%s run -c %s >%s 2>&1 & echo $! >%s) </dev/null >/dev/null 2>&1",
+	luci.sys.call(string.format("(%s run --disable-color -c %s >%s 2>&1 & echo $! >%s) </dev/null >/dev/null 2>&1",
 		util.shellquote(bin_path), util.shellquote(cfg_file), util.shellquote(err_file), util.shellquote(pid_file)))
 	local probe_pid = api.trim(fs.readfile(pid_file) or "")
 
@@ -3981,7 +3984,7 @@ local function validate_singbox_json()
 
 	local tmp_cfg = "/tmp/kwl_sbchk_" .. api.gen_random_char(8) .. ".json"
 	fs.writefile(tmp_cfg, api.json_stringify(probe_cfg, 1))
-	local out = luci.sys.exec(util.shellquote(sb_bin) .. " check -c " .. util.shellquote(tmp_cfg) .. " 2>&1; printf '\\n__RC=%d' $?") or ""
+	local out = luci.sys.exec(util.shellquote(sb_bin) .. " check --disable-color -c " .. util.shellquote(tmp_cfg) .. " 2>&1; printf '\\n__RC=%d' $?") or ""
 	api.remove(tmp_cfg)
 
 	local rc = tonumber(out:match("__RC=(%d+)%s*$")) or 1

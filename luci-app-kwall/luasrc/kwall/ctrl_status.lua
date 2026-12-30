@@ -463,6 +463,9 @@ local function log_center_data()
 		node_on = true
 		loglevel = "debug"
 	end
+	if content ~= "" then
+		content = content:gsub("\27%[[%d;?]*[A-Za-z]", "")
+	end
 	local raw_req = (http.formvalue("raw") == "1")
 	if not raw_req and content ~= "" and type(api.mask_log_credentials) == "function" then
 		content = api.mask_log_credentials(content)

@@ -112,7 +112,7 @@ run_redir2socks() {
 		echolog "  - 错误：透明代理桥接配置 (${_cfg}) 生成失败！"
 		return 1
 	fi
-	ln_run "${_bin}" "${_name}_r2s_${flag}" "${log_file}" run -c "${_cfg}"
+	ln_run "${_bin}" "${_name}_r2s_${flag}" "${log_file}" run --disable-color -c "${_cfg}"
 }
 
 sanitize_doh_val() {
@@ -360,12 +360,12 @@ run_singbox() {
 	local status=0
 	local _ov_bypassed=0
 	if [ -n "$run_in_global" ] || [ "$flag" = "socks_failover" ]; then
-		"$SINGBOX_BIN" check -c "$config_file" > "$test_log_file" 2>&1
+		"$SINGBOX_BIN" check --disable-color -c "$config_file" > "$test_log_file" 2>&1
 		status=$?
 		if [ "${status}" != 0 ] && [ -n "$run_in_global" ] && [ "$(config_n_get @global_singbox[0] custom_override_enable 0)" = "1" ]; then
 			local _ov_err="$(head -n 2 "$test_log_file" 2>/dev/null | tr '\r\n' ' ')"
 			if KWALL_SKIP_JSON_OVERRIDE=1 lua $UTIL_SINGBOX gen_config "${_json_arg}" > "$config_file" 2>/dev/null \
-				&& [ -s "$config_file" ] && "$SINGBOX_BIN" check -c "$config_file" > "$test_log_file" 2>&1; then
+				&& [ -s "$config_file" ] && "$SINGBOX_BIN" check --disable-color -c "$config_file" > "$test_log_file" 2>&1; then
 				status=0
 				_ov_bypassed=1
 				printf '%s\n' "${_ov_err:-invalid override}" > "${TMP_PATH}/json_override_bypassed"
@@ -381,7 +381,7 @@ run_singbox() {
 			rm -f "${TMP_PATH}/config_check_rejected" 2>/dev/null
 			printf '%s\n' "${_json_arg}" > "${GLOBAL_ACL_PATH}/global_gen_args.json"
 		fi
-		ln_run "$SINGBOX_BIN" "sing-box" "${log_file}" run -c "$config_file" || return 1
+		ln_run "$SINGBOX_BIN" "sing-box" "${log_file}" run --disable-color -c "$config_file" || return 1
 	else
 		echolog "Sing-Box 配置文件 $config_file 校验有误，进程启动失败，错误信息："
 		cat "${test_log_file}" >> "${LOG_FILE}"
@@ -557,7 +557,7 @@ run_socks() {
 				[ -z "$no_run" ] && echolog "错误：Socks 桥接配置文件 $config_file 生成失败！"
 				return 1
 			fi
-			[ -n "$no_run" ] || ln_run "$bin" "$type" "$log_file" run -c "$config_file" || return 1
+			[ -n "$no_run" ] || ln_run "$bin" "$type" "$log_file" run --disable-color -c "$config_file" || return 1
 		}
 		unset bin util
 	;;
@@ -2616,11 +2616,11 @@ fast_core_reload() {
 	local _next_cfg="${GLOBAL_ACL_PATH}/global.json.next"
 	local _test_log="${TMP_PATH}/fast_reload_test.log"
 	local _fast_ov_bypassed=0
-	if ! "$SINGBOX_BIN" check -c "$_next_cfg" > "$_test_log" 2>&1; then
+	if ! "$SINGBOX_BIN" check --disable-color -c "$_next_cfg" > "$_test_log" 2>&1; then
 		if [ "$(config_n_get @global_singbox[0] custom_override_enable 0)" = "1" ]; then
 			local _fov_err="$(head -n 2 "$_test_log" 2>/dev/null | tr '\r\n' ' ')"
 			if KWALL_SKIP_JSON_OVERRIDE=1 KW_FR_FORCE="$_force_fr" lua -e "local api = require 'luci.kwall.api'; os.exit(api.prepare_fast_core_reload_files(nil, { force = (os.getenv('KW_FR_FORCE') == '1') }) and 0 or 1)" >/dev/null 2>&1 \
-				&& "$SINGBOX_BIN" check -c "$_next_cfg" > "$_test_log" 2>&1; then
+				&& "$SINGBOX_BIN" check --disable-color -c "$_next_cfg" > "$_test_log" 2>&1; then
 				_fast_ov_bypassed=1
 				printf '%s\n' "${_fov_err:-invalid override}" > "${TMP_PATH}/json_override_bypassed"
 				echolog "  ! 自定义 JSON 覆写熔断保护：热重载检测到自定义 JSON 覆写校验失败（${_fov_err}），已自动跳过覆写层完成平滑热重载！"
@@ -2675,7 +2675,7 @@ fast_core_reload() {
 
 		rm -f "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
 		if [ "$_use_procd_hot" = "1" ]; then
-			KWALL_PROCD_STAGE=1 ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
+			KWALL_PROCD_STAGE=1 ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run --disable-color -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
 			if [ "$_need_cng" = "1" ]; then
 				KWALL_PROCD_STAGE=1 ln_run "$_cng_bin" "chinadns_ng" "${_cng_log}" -C "${GLOBAL_ACL_PATH}/chinadns_ng.conf" || exit 1
 			fi
@@ -2712,7 +2712,7 @@ fast_core_reload() {
 			kill -0 "$_op" 2>/dev/null && kill -9 "$_op" 2>/dev/null
 		done
 
-		ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
+		ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run --disable-color -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
 		if [ "$_need_cng" = "1" ]; then
 			ln_run "$_cng_bin" "chinadns_ng" "${_cng_log}" -C "${GLOBAL_ACL_PATH}/chinadns_ng.conf" || exit 1
 		fi
@@ -2820,14 +2820,14 @@ preflight_check_global() {
 		return 1
 	fi
 	if [ "$_pf_rc" = "1" ] && [ -n "$SINGBOX_BIN" ] && [ -x "$SINGBOX_BIN" ]; then
-		if ! "$SINGBOX_BIN" check -c "$_pf_cfg" > "$_pf_log" 2>&1; then
+		if ! "$SINGBOX_BIN" check --disable-color -c "$_pf_cfg" > "$_pf_log" 2>&1; then
 			local _pf_bypass_ok=0
 			if [ "$(config_n_get @global_singbox[0] custom_override_enable 0)" = "1" ]; then
 				KWALL_SKIP_JSON_OVERRIDE=1 KWALL_PF_OUT="$_pf_cfg" lua -e '
 					local api = require "luci.kwall.api"
 					os.exit(api.prepare_preflight_check_file(os.getenv("KWALL_PF_OUT") or "") or 0)
 				' >/dev/null 2>&1
-				if [ "$?" = "1" ] && "$SINGBOX_BIN" check -c "$_pf_cfg" >/dev/null 2>&1; then
+				if [ "$?" = "1" ] && "$SINGBOX_BIN" check --disable-color -c "$_pf_cfg" >/dev/null 2>&1; then
 					_pf_bypass_ok=1
 				fi
 			fi
