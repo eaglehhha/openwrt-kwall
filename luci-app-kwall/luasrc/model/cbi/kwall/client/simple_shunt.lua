@@ -316,7 +316,6 @@ o_banner.cfgvalue = function()
 		end
 		local is_single_node_active = (global_enabled and g_sec and g_sec.protocol ~= "_shunt")
 		if is_single_node_active then
-			pill_txt = translate("Single-Node Mode (Custom Rules Shared)")
 			local chn_m = m:get("@global[0]", "chn_list") or (is_rh and "proxy" or "direct")
 			local tcp_m = m:get("@global[0]", "tcp_proxy_mode") or (is_rh and "disable" or "proxy")
 			local p_lbl
@@ -332,9 +331,9 @@ o_banner.cfgvalue = function()
 				end
 			end
 			g_name = g_name .. " (" .. p_lbl .. ")"
-			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Multi-channel rule-sets are paused in Single-Node mode, while custom domains and IPs inside enabled rules below remain active as your global Direct / Proxy / Block lists. Click 'Save & Apply' to keep Single-Node mode, or 'Save & Switch to Simple Shunt' to enable full multi-channel shunting.")
+			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Pre-configure default outbound and multi-channel shunt rules below: click 'Save & Apply' to save rules only, or 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt.")
 		else
-			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Custom domains and IPs inside enabled rules below are shared across Single-Node and Simple Shunt modes. Click the button at the bottom right to save and switch to Simple Shunt mode.")
+			desc_txt = translate("Currently using:") .. " <b>" .. xml.pcdata(g_name) .. "</b>. " .. translate("Adjust rules below if needed, then click the button at the bottom right to save all settings on this page and switch to Simple Shunt mode.")
 		end
 		local btn_title = (not global_enabled and normal_count > 0)
 			and translate("Save & Enable Simple Shunt")
@@ -502,17 +501,8 @@ o_banner.cfgvalue = function()
 	local st2_sub = is_hybrid
 		and translate("Hybrid Mode (Custom Lists Active)")
 		or string.format(translate("Core Native (%d entries active)"), cl_total)
-	local cl_ed = simple_util.inspect_pin_lists_editor and simple_util.inspect_pin_lists_editor(m.uci) or nil
-	local st3_title = is_global_this
-		and translate("Custom & Scenario Shunt Rules")
-		or translate("Custom Direct / Proxy / Block Lists")
-	local st3_sub = is_global_this
-		and string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules)
-		or (cl_ed and string.format(translate("Direct %d · Proxy %d · Block %d (Active)"),
-			(cl_ed.direct.total + cl_ed.direct.inherited_count),
-			(cl_ed.proxy.total + cl_ed.proxy.inherited_count),
-			(cl_ed.block.total + cl_ed.block.inherited_count))
-			or string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules))
+	local st3_title = translate("Custom & Scenario Shunt Rules")
+	local st3_sub = string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules)
 	local st4_sub
 	if is_rh then
 		st4_sub = translate("Overseas Direct · Final") .. " → " .. (def_label ~= "" and def_label or translate("Default"))
@@ -950,11 +940,6 @@ o_banner.cfgvalue = function()
 				}
 			};
 			window.pwScrollToShuntTable = function() {
-				var pl = document.getElementById("pw_pin_lists_panel");
-				if (pl && pl.getAttribute("data-shunt-sel") === "0" && window.pwOpenPinListsTab) {
-					window.pwOpenPinListsTab();
-					return;
-				}
 				var tbl = document.getElementById("cbi-kwall-simple_shunt_rule");
 				if (tbl) tbl.scrollIntoView({ behavior: "smooth", block: "start" });
 			};

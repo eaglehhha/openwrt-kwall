@@ -9833,7 +9833,7 @@ msgid "cross-list duplicates cleaned"
 msgstr "条跨列表重复项已自动去重"
 
 msgid "Synced with Custom Direct / Proxy / Block Lists above — click to batch edit"
-msgstr "与上方「自定义直连 / 代理 / 屏蔽列表」实时同源，点击展开三栏批量编辑"
+msgstr "与「自定义列表」子标签实时同源，点击跳转三栏批量编辑"
 
 msgid "Synced Custom List"
 msgstr "同源自定义列表"
@@ -9858,3 +9858,6 @@ msgstr "网络诊断"
 
 msgid "View Simple Shunt"
 msgstr "查看简洁分流"
+
+msgid "Pre-configure default outbound and multi-channel shunt rules below: click 'Save & Apply' to save rules only, or 'Save & Switch to Simple Shunt' at the bottom right to activate Simple Shunt."
+msgstr "可在下方预配默认出站与各场景分流规则：点击底部「保存并应用」仅保存分流配置，点击右下角「保存并切换为简洁分流」立即启用简洁分流。"
