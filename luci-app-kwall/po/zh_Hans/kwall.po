@@ -4406,7 +4406,7 @@ msgid "No active proxy connections matched."
 msgstr "当前无匹配的活跃代理连接。"
 
 msgid "Live proxy connection inspection requires Sing-Box with Clash API enabled."
-msgstr "实时代理连接明细需主核心为启用 Clash API 的 Sing-Box；当前可使用「分流诊断」检测具体域名去向。"
+msgstr "实时代理连接明细需主核心为启用 Clash API 的 Sing-Box；当前可使用「网络诊断」检测具体域名去向。"
 
 msgid "Applying configuration changes… %ds"
 msgstr "正在应用配置更改… %d 秒"
@@ -9581,7 +9581,7 @@ msgid "Custom domains and IPs in Shunt Rules remain active as your Direct / Prox
 msgstr "分流规则内填写的自定义域名与 IP 在所有预设下均自动作为直连 / 代理 / 屏蔽名单生效。"
 
 msgid "Custom Shunt Lists"
-msgstr "自定义黑白名单"
+msgstr "自定义列表"
 
 msgid "Single-Node Mode (Custom Rules Shared)"
 msgstr "单节点模式（共享自定义名单）"
@@ -9752,13 +9752,13 @@ msgid "Clean & Dedupe"
 msgstr "整理去重"
 
 msgid "Direct Whitelist"
-msgstr "直连白名单"
+msgstr "直连列表"
 
 msgid "Bypass proxy directly · Always returns real IP when FakeDNS is enabled"
 msgstr "强制绕过代理直连 · 开启 FakeDNS 时自动返回真实 IP"
 
 msgid "Proxy Blacklist"
-msgstr "代理黑名单"
+msgstr "代理列表"
 
 msgid "Force route via active proxy / default outbound (specific subdomains auto-override parent direct domains)"
 msgstr "强制走当前代理节点 / 默认出站（更具体的子域名自动优先于直连父域名）"
@@ -9821,10 +9821,10 @@ msgid "Save failed"
 msgstr "保存失败"
 
 msgid "Custom lists saved & applied"
-msgstr "自定义黑白名单已保存并生效"
+msgstr "自定义列表已保存并生效"
 
 msgid "Custom lists saved"
-msgstr "自定义黑白名单已保存"
+msgstr "自定义列表已保存"
 
 msgid "Draft saved"
 msgstr "草稿已保存"
@@ -9836,10 +9836,10 @@ msgid "Synced with Custom Direct / Proxy / Block Lists above — click to batch 
 msgstr "与上方「自定义直连 / 代理 / 屏蔽列表」实时同源，点击展开三栏批量编辑"
 
 msgid "Synced Custom List"
-msgstr "同源黑白名单"
+msgstr "同源自定义列表"
 
 msgid "Quick Custom Lists"
-msgstr "快捷黑白名单"
+msgstr "快捷自定义列表"
 
 msgid "Direct %d · Proxy %d · Block %d (Active)"
 msgstr "直连 %d · 代理 %d · 屏蔽 %d（生效中）"
@@ -9852,3 +9852,9 @@ msgstr "单节点与分流模式通用"
 
 msgid "View Shunt Rules Table"
 msgstr "查看分流规则表"
+
+msgid "Network Diagnostics"
+msgstr "网络诊断"
+
+msgid "View Simple Shunt"
+msgstr "查看简洁分流"

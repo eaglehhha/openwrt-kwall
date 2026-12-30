@@ -163,7 +163,7 @@ local init_editor = self.init_editor or {}
 			<div class="pw-cl-sub">
 				<%:Active in Single-Node & Simple Shunt modes. Supports domains, URLs, and IPv4/IPv6 CIDRs mixed in the same box (one per line; priority: Block > Direct > Proxy).%>
 				<% if is_shunt_selected then %>
-				<button type="button" class="pw-bare-btn" style="font-weight:600;text-decoration:underline;cursor:pointer;margin-left:4px;" onclick="if(window.pwSwitchFlatShuntTab)window.pwSwitchFlatShuntTab('rules','<%=api.url('simple_shunt')%>?tab=rules')"><%:View Shunt Rules Table%> →</button>
+				<button type="button" class="pw-bare-btn" style="font-weight:600;text-decoration:underline;cursor:pointer;margin-left:4px;" onclick="if(window.pwSwitchFlatShuntTab)window.pwSwitchFlatShuntTab('rules','<%=api.url('simple_shunt')%>?tab=rules')"><%:View Simple Shunt%> →</button>
 				<% end %>
 			</div>
 		</div>
@@ -180,12 +180,12 @@ local init_editor = self.init_editor or {}
 		<div id="pw_cl_cross_alert" class="pw-cl-lint" style="display:none;"></div>
 
 		<div class="pw-cl-grid">
-			<!-- 1. Direct Whitelist -->
+			<!-- 1. Direct List -->
 			<div id="pw_cl_card_direct" class="pw-cl-card is-direct">
 				<div class="pw-cl-card-hdr">
 					<div class="pw-cl-card-title">
 						<span style="color:#16a34a;">●</span>
-						<span><%:Direct Whitelist%></span>
+						<span><%:Direct List%></span>
 						<span id="pw_cl_cnt_direct" class="pw-pill pw-pill-green" style="font-size:11px;">0</span>
 					</div>
 					<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;margin:0;">
@@ -206,12 +206,12 @@ local init_editor = self.init_editor or {}
 				<div id="pw_cl_inh_direct" class="pw-cl-inh"></div>
 			</div>
 
-			<!-- 2. Proxy Blacklist -->
+			<!-- 2. Proxy List -->
 			<div id="pw_cl_card_proxy" class="pw-cl-card is-proxy">
 				<div class="pw-cl-card-hdr">
 					<div class="pw-cl-card-title">
 						<span style="color:#2563eb;">●</span>
-						<span><%:Proxy Blacklist%></span>
+						<span><%:Proxy List%></span>
 						<span id="pw_cl_cnt_proxy" class="pw-pill pw-pill-blue" style="font-size:11px;">0</span>
 					</div>
 					<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;cursor:pointer;margin:0;">

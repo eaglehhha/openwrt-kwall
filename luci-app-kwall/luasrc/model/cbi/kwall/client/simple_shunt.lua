@@ -161,7 +161,7 @@ s.addremove = false
 s.dynamic = false
 s.description = api.get_singbox_version_alert_html()
 
-s:tab("rules", translate("Shunt Rules"))
+s:tab("rules", translate("Simple Shunt"))
 s:tab("pin_lists", translate("Custom Shunt Lists"))
 s:tab("topology", translate("Shunt Topology"))
 s:tab("params", translate("Shunt Parameters"))
@@ -173,10 +173,8 @@ elseif _req_spl_tab == "topology" then
 	s.selected_tab = "topology"
 elseif _req_spl_tab == "pin_lists" or _open_lists_req then
 	s.selected_tab = "pin_lists"
-elseif _req_spl_tab == "rules" then
-	s.selected_tab = "rules"
 else
-	s.selected_tab = (global_node == current_node_id) and "rules" or "pin_lists"
+	s.selected_tab = "rules"
 end
 
 local o_topo = s:taboption("topology", DummyValue, "_shunt_topology_canvas", "")
@@ -479,10 +477,7 @@ o_banner.cfgvalue = function()
 		end
 	end
 
-	local cl_btn = string.format(
-		[[<button class="btn cbi-button cbi-button-neutral" type="button" onclick="if(window.pwOpenPinListsTab)window.pwOpenPinListsTab()">📝 %s</button> ]],
-		xml.pcdata(translate("Custom Shunt Lists")))
-	local drawer_btns = cl_btn .. string.format(
+	local drawer_btns = string.format(
 		[[<button class="btn cbi-button cbi-button-add" type="button" onclick="window.pwOpenShuntDrawer && window.pwOpenShuntDrawer('__new__', false)">+ %s</button>]],
 		xml.pcdata(translate("Quick New Rule")))
 
@@ -1225,8 +1220,8 @@ o_banner.cfgvalue = function()
 	api.url("shunt_dryrun"),
 	api.url("devices"),
 	xml.pcdata(translate("Device Access Control")),
-	api.url("simple_shunt") .. "?tab=rules",
-	xml.pcdata(translate("Shunt Rules")),
+	api.url("simple_shunt") .. "?tab=pin_lists",
+	xml.pcdata(translate("Custom Shunt Lists")),
 	api.url("log"),
 	xml.pcdata(translate("Live Test")),
 	api.jsonc.stringify(translate("Pin Direct")) or '"Pin Direct"',

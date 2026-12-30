@@ -788,7 +788,7 @@ o.remove = function() end
 
 o = s:option(ListValue, "_proxy_preset", translate("Proxy Routing Preset"),
 	translate("Custom domains and IPs in Shunt Rules remain active as your Direct / Proxy / Block lists across all presets.")
-	.. string.format(' <a href="%s" style="font-weight:600;text-decoration:underline;">%s →</a>', api.url("simple_shunt"), translate("Custom Shunt Lists")))
+	.. string.format(' <a href="%s?tab=pin_lists" style="font-weight:600;text-decoration:underline;">%s →</a>', api.url("simple_shunt"), translate("Custom Shunt Lists")))
 o.default = (has_chnlist or has_chnroute) and "chnroute" or "global"
 if has_chnlist or has_chnroute then
 	o:value("chnroute", translate("Bypass Mainland China (Recommended)"))

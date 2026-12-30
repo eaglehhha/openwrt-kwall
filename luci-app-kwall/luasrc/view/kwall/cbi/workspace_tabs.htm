@@ -35,8 +35,6 @@ local req_tab = http.formvalue("tab") or ""
 	api.uci_foreach_c("simple_shunt_rule", function(r)
 		if r.enabled ~= "0" and r[".name"]:find("^spl_dev_") then dev_rule_cnt = dev_rule_cnt + 1 end
 	end)
-	local cur_gnode_wt = api.uci_get_c("@global[0]", "node") or ""
-	local is_shunt_mode_wt = (cur_gnode_wt ~= "" and api.uci_get_c(cur_gnode_wt, "protocol") == "_shunt")
 	local open_lists_wt = (http.formvalue("open_lists") == "1")
 	local init_sft = "rules"
 	if active == "devices" then
@@ -50,10 +48,8 @@ local req_tab = http.formvalue("tab") or ""
 			init_sft = "topology"
 		elseif req_tab == "pin_lists" or open_lists_wt then
 			init_sft = "pin_lists"
-		elseif req_tab == "rules" then
-			init_sft = "rules"
 		else
-			init_sft = is_shunt_mode_wt and "rules" or "pin_lists"
+			init_sft = "rules"
 		end
 	end
 	if true then
@@ -68,7 +64,7 @@ local req_tab = http.formvalue("tab") or ""
 <ul class="cbi-tabmenu" id="pw_shunt_flat_tabs" style="margin-bottom:12px;">
 	<% if has_shunt_core then %>
 	<li id="pw_sft_rules" data-sft="rules" class="<%=init_sft == 'rules' and 'cbi-tab' or 'cbi-tab-disabled'%>">
-		<a href="<%=api.url('simple_shunt')%>?tab=rules" onclick="if(window.pwSwitchFlatShuntTab) return window.pwSwitchFlatShuntTab('rules', this.href, false, event);"><%:Shunt Rules%></a>
+		<a href="<%=api.url('simple_shunt')%>?tab=rules" onclick="if(window.pwSwitchFlatShuntTab) return window.pwSwitchFlatShuntTab('rules', this.href, false, event);"><%:Simple Shunt%></a>
 	</li>
 	<li id="pw_sft_pin_lists" data-sft="pin_lists" class="<%=init_sft == 'pin_lists' and 'cbi-tab' or 'cbi-tab-disabled'%>">
 		<a href="<%=api.url('simple_shunt')%>?tab=pin_lists" onclick="if(window.pwSwitchFlatShuntTab) return window.pwSwitchFlatShuntTab('pin_lists', this.href, false, event);" style="display:inline-flex;align-items:center;gap:6px;">
