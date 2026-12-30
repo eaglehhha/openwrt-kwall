@@ -841,11 +841,11 @@ local function resolve_cert_probe_params()
 	local port = tonumber(port_raw:match("^(%d+)") or port_raw) or 0
 	sni = (sni ~= "") and sni or address
 	local h3, timeout = false, 8
-	if protocol == "hysteria2" or ntype == "Hysteria2" or protocol == "hysteria" or protocol == "tuic" or protocol == "masque" then
+	if protocol == "hysteria2" or ntype == "Hysteria2" or protocol == "tuic" or protocol == "masque" then
 		h3 = true
 		timeout = 15
 		if port == 0 and id ~= "" then
-			local hop = http.formvalue("hop") or uci_get(id, "hysteria2_hop") or uci_get(id, "hysteria_hop") or "0"
+			local hop = http.formvalue("hop") or uci_get(id, "hysteria2_hop") or "0"
 			port = tonumber(tostring(hop):match("^%s*(%d+)")) or 0
 		end
 	end
@@ -2267,7 +2267,7 @@ local function test_chain_proxy()
 					ob.transport.download.detour = ob.detour or "direct"
 				end
 			end
-			if ob.server and not api.datatypes.hostname(ob.server) and not ob.realm and ob.domain_resolver then
+			if ob.server and not api.datatypes.hostname(ob.server) and ob.domain_resolver then
 				ob.domain_resolver = nil
 			end
 			outbounds[#outbounds + 1] = ob
@@ -2367,11 +2367,10 @@ local function test_chain_proxy()
 			util_sb.add_ech_dns(dns_cfg, outbounds, "direct")
 		end
 
-		local need_warp_db, need_masque_db, has_realm = false, false, false
+		local need_warp_db, need_masque_db = false, false
 		for _, ob in ipairs(outbounds) do
 			if ob.type == "warp" then need_warp_db = true end
 			if ob.type == "masque" and api.is_singbox_extended() then need_masque_db = true end
-			if ob.realm ~= nil then has_realm = true end
 		end
 		util_sb.extract_endpoints(outbounds, endpoints)
 		outbounds[#outbounds + 1] = { type = "direct", tag = "direct", routing_mark = 255 }
@@ -2401,9 +2400,6 @@ local function test_chain_proxy()
 			},
 			outbounds = outbounds,
 			endpoints = (#endpoints > 0) and endpoints or nil,
-			http_clients = has_realm and {
-				{ tag = "direct_http_client", detour = "direct" },
-			} or nil,
 			experimental = exp_cfg,
 			route = {
 				final = main_tag,
@@ -3628,11 +3624,11 @@ end
 local PROTO_PRETTY_MAP = {
 	vless = "VLESS", vmess = "VMess", trojan = "Trojan",
 	ss = "Shadowsocks", ssr = "SSR",
-	hysteria2 = "Hysteria2", hy2 = "Hysteria2", hysteria = "Hysteria",
+	hysteria2 = "Hysteria2", hy2 = "Hysteria2",
 	tuic = "TUIC", anytls = "AnyTLS", wireguard = "WireGuard",
 	warp = "WARP", masque = "MASQUE", socks = "SOCKS5", socks5 = "SOCKS5",
-	http = "HTTP", https = "HTTPS", snell = "Snell", naive = "NaiveProxy",
-	mieru = "Mieru", shadowtls = "ShadowTLS",
+	http = "HTTP", https = "HTTPS", ssh = "SSH", naive = "NaiveProxy",
+	shadowtls = "ShadowTLS",
 }
 
 local function preview_subscribe_url()

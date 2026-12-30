@@ -876,7 +876,7 @@ local function diag_domain()
 			local nsec = uci_get(resolved_out_nid)
 			if nsec and nsec.address and tonumber(nsec.port) then
 				local p_low = tostring(nsec.protocol or nsec.type or ""):lower()
-				local is_udp_proto = (p_low == "hysteria2" or p_low == "hysteria" or p_low == "tuic" or p_low == "wireguard" or p_low == "warp" or p_low == "masque")
+				local is_udp_proto = (p_low == "hysteria2" or p_low == "tuic" or p_low == "wireguard" or p_low == "warp" or p_low == "masque")
 				if not is_udp_proto then
 					node_entry_ms = fast_direct_tcp_probe_ms(nsec.address, tonumber(nsec.port), 450)
 					node_entry_ok = (node_entry_ms ~= nil and node_entry_ms > 0)
@@ -1036,8 +1036,8 @@ end
 
 local PUBLIC_TECH_WORDS = {
 	["sing-box"] = true, ["sing-box-extended"] = true, ["vless"] = true, ["vmess"] = true, ["trojan"] = true,
-	["shadowsocks"] = true, ["hysteria2"] = true, ["hysteria"] = true, ["tuic"] = true,
-	["anytls"] = true, ["wireguard"] = true, ["warp"] = true, ["masque"] = true, ["mieru"] = true, ["sudoku"] = true, ["trusttunnel"] = true, ["fallback"] = true, ["naive"] = true, ["socks"] = true,
+	["shadowsocks"] = true, ["hysteria2"] = true, ["tuic"] = true, ["ssh"] = true,
+	["anytls"] = true, ["wireguard"] = true, ["warp"] = true, ["masque"] = true, ["fallback"] = true, ["naive"] = true, ["socks"] = true,
 	["http"] = true, ["https"] = true, ["direct"] = true, ["block"] = true, ["default"] = true,
 	["reality"] = true, ["chrome"] = true, ["firefox"] = true, ["safari"] = true, ["ios"] = true,
 	["android"] = true, ["random"] = true, ["randomized"] = true, ["xtls-rprx-vision"] = true,
@@ -1112,11 +1112,11 @@ local function build_two_pass_redactor()
 		"tls_serverName", "reality_publicKey", "reality_shortId", "ws_host", "ws_path",
 		"http_host", "http_path", "h2_host", "h2_path", "grpc_serviceName",
 		"xhttp_host", "xhttp_path", "wireguard_public_key", "wireguard_private_key",
-		"wireguard_preSharedKey", "hy2_obfs", "hysteria_obfs", "hysteria_auth_string",
-		"masque_headers", "snell_psk", "domain_resolver_dns", "domain_resolver_dns_https",
+		"wireguard_preSharedKey", "hy2_obfs", "hysteria2_obfs_password",
+		"masque_headers", "domain_resolver_dns", "domain_resolver_dns_https",
 		"ssh_priv_key", "ssh_priv_key_pp", "wireguard_secret_key",
 		"warp_private_key", "warp_auth_token", "warp_license",
-		"masque_private_key", "masque_auth_token", "masque_license", "sudoku_key",
+		"masque_private_key", "masque_auth_token", "masque_license",
 	}
 	uci_foreach("nodes", function(n)
 		if n.protocol == "_shunt" then return end
@@ -1260,11 +1260,11 @@ local function export_diagnostics()
 	if api.read_trace_session and api.stop_trace_session then
 		local tst = api.read_trace_session()
 		if tst and tst.active then
-			api.stop_trace_session()
-			api.log("排障录制会话：脱敏诊断报告已导出，自动结束限时 Debug 录制并恢复默认日志级别 (Warn)。")
-			if uci_get("@global[0]", "enabled") == "1" then
-				luci.sys.call("(/etc/init.d/kwall restart) </dev/null >/dev/null 2>&1 &")
+			local st = api.stop_trace_session()
+			if api.apply_runtime_core_loglevel then
+				pcall(api.apply_runtime_core_loglevel, st.prev_level or "warn", false)
 			end
+			api.log("排障录制会话：脱敏诊断报告已导出，自动免重启结束限时 Debug 录制并恢复默认日志级别 (" .. tostring(st.prev_level or "warn") .. ")。")
 		end
 	end
 

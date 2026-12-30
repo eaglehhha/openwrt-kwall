@@ -484,7 +484,7 @@ run_socks() {
 		fi
 	fi
 
-	if [ -n "${error_msg}" ] && { [ -n "$(config_n_get $node hysteria_hop)" ] || [ -n "$(config_n_get $node hysteria2_hop)" ] || [ -n "$(config_n_get $node mieru_port_range)" ] || [ "$(config_n_get $node hysteria2_realms)" = "1" ]; }; then
+	if [ -n "${error_msg}" ] && [ -n "$(config_n_get $node hysteria2_hop)" ]; then
 		unset error_msg
 	fi
 
@@ -629,7 +629,7 @@ start_global() {
 	fi
 
 	local enable_log=$(config_n_get @global[0] log_node 1)
-	[ "$enable_log" != "1" ] && log_file="/dev/null"
+	[ "$enable_log" != "1" ] && [ ! -f "${TMP_PATH}/trace_session.json" ] && log_file="/dev/null"
 	[ -n "$server_host" ] && [ -n "$port" ] && {
 		check_host $server_host
 		[ $? != 0 ] && {
@@ -971,7 +971,7 @@ start_failover() {
 				fi
 			fi
 			echolog "启动智能优选守护（${strat_txt} · 单核零断流热切）：初始节点 [$(config_n_get "$main_node" remarks)]"
-			$APP_PATH/socks_auto_switch.sh socks_failover </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+			if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then register_procd_cmd "socks_failover" "socks_auto_switch" "/dev/null" "" "/bin/sh" "$APP_PATH/socks_auto_switch.sh" "socks_failover"; else $APP_PATH/socks_auto_switch.sh socks_failover </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- & fi
 			return
 		fi
 	fi
@@ -994,7 +994,7 @@ start_failover() {
 		done
 	fi
 	set_cache_var "socks_failover" "$main_node"
-	$APP_PATH/socks_auto_switch.sh socks_failover </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+	if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then register_procd_cmd "socks_failover" "socks_auto_switch" "/dev/null" "" "/bin/sh" "$APP_PATH/socks_auto_switch.sh" "socks_failover"; else $APP_PATH/socks_auto_switch.sh socks_failover </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- & fi
 }
 
 socks_node_switch() {
@@ -1099,10 +1099,7 @@ socks_node_switch() {
 				rm -f "$TMP_PATH/${flag}${suffix}.json" "$TMP_PATH/${flag}${suffix}.log" "$TMP_PATH/${flag}${suffix}_test.log"
 			done
 
-			for filename in $(ls ${TMP_SCRIPT_FUNC_PATH} 2>/dev/null); do
-				grep -Eq "/${flag}(\.json|\+http\.json|_http\.json)" "${TMP_SCRIPT_FUNC_PATH}/${filename}" 2>/dev/null && \
-					rm -f "${TMP_SCRIPT_FUNC_PATH}/${filename}" "${TMP_PATH}/script_rstats/${filename}.count"
-			done
+
 			local bind_local=$(config_n_get $flag bind_local 0)
 			local bind="0.0.0.0"
 			[ "$bind_local" = "1" ] && bind="127.0.0.1"
@@ -1325,14 +1322,58 @@ calc_cron_jitter() {
 	esac
 }
 
+housekeep_ram_logs() {
+	local _max_b=$((1024 * 1024))
+	local _keep_l=600
+	if [ -r /proc/meminfo ]; then
+		local _mkb=$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null)
+		if [ -n "$_mkb" ] && [ "$_mkb" -gt 0 ] && [ "$_mkb" -lt 262144 ] 2>/dev/null; then
+			_max_b=$((512 * 1024))
+			_keep_l=400
+		fi
+	fi
+	local _lf _sz _tmp
+	for _lf in "/tmp/log/${CONFIG}.log" "${TMP_PATH}/acl/default/global.log" "${TMP_PATH}/acl/default/chinadns_ng.log" "${TMP_PATH}/socks_failover.log"; do
+		[ -f "$_lf" ] || continue
+		_sz=$(wc -c < "$_lf" 2>/dev/null | tr -d ' ')
+		case "$_sz" in ''|*[!0-9]*) _sz=0 ;; esac
+		if [ "$_sz" -gt "$_max_b" ]; then
+			_tmp="${_lf}.trim.$$"
+			if tail -n "$_keep_l" "$_lf" > "$_tmp" 2>/dev/null; then
+				cat "$_tmp" > "$_lf" 2>/dev/null || true
+				[ "$_lf" = "/tmp/log/${CONFIG}.log" ] && rm -f "${TMP_PATH}/.echolog_last" 2>/dev/null || true
+			fi
+			rm -f "$_tmp" 2>/dev/null || true
+		fi
+	done
+	local _pcap_f="${TMP_PATH}/kwall_diag_capture.pcap"
+	if [ -f "$_pcap_f" ]; then
+		local _now_s=$(date +%s 2>/dev/null || echo 0)
+		local _mt_s=$(date -r "$_pcap_f" +%s 2>/dev/null || echo 0)
+		if [ "${_now_s:-0}" -gt 0 ] && [ "${_mt_s:-0}" -gt 0 ] && [ $((_now_s - _mt_s)) -gt 300 ] 2>/dev/null; then
+			rm -f "$_pcap_f" "${TMP_PATH}/pcap_capture.json" 2>/dev/null || true
+		fi
+	fi
+	local _tf="${TMP_PATH}/trace_session.json"
+	if [ -f "$_tf" ]; then
+		local _until=$(sed -n 's/.*"until_ts"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$_tf" 2>/dev/null | head -n 1)
+		local _now=$(date +%s 2>/dev/null)
+		case "$_until:$_now" in
+			[0-9]*:[0-9]*)
+				if [ "$_now" -ge "$_until" ] 2>/dev/null; then
+					lua -e "local api = require 'luci.kwall.api'; local st = api.stop_trace_session(); if api.apply_runtime_core_loglevel then api.apply_runtime_core_loglevel(st.prev_level or 'warn', false) end" >/dev/null 2>&1 || rm -f "$_tf" 2>/dev/null || true
+					echolog "排障录制会话：10 分钟限时 Debug 录制已到期，已通过 Clash API 免重启恢复默认日志级别。"
+				fi
+				;;
+		esac
+	fi
+}
+
 start_crontab() {
 	local setsid_cmd=""
 	command -v setsid >/dev/null 2>&1 && setsid_cmd="setsid "
 
-	if [ "$ENABLED_DEFAULT_ACL" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; then
-		local start_daemon=$(config_n_get @global_delay[0] start_daemon 1)
-		[ "$start_daemon" = "1" ] && { $APP_PATH/monitor.sh </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- & }
-	fi
+	housekeep_ram_logs
 
 	if [ "$1" = "cron" ]; then
 		echolog "当前为计划任务自动运行，不重新配置定时任务。"
@@ -1375,30 +1416,7 @@ start_crontab() {
 			echo "$expr"
 		}
 
-		# ===== restart (native crond for daily, weekly, and fixed 6h/12h/24h intervals) =====
-		local restart_week_mode=$(config_n_get @global_delay[0] restart_week_mode)
-		local restart_time_mode=$(config_n_get @global_delay[0] restart_time_mode "04:00")
-		if [ "$restart_week_mode" = "8" ]; then
-			local restart_iv=$(config_n_get @global_delay[0] restart_interval_mode "12")
-			case "$restart_iv" in
-				6|12|24) ;;
-				*) restart_iv=12 ;;
-			esac
-			if [ "$restart_iv" = "24" ]; then
-				echo "0 4 * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
-			else
-				echo "0 */${restart_iv} * * * ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
-			fi
-			echolog "配置定时任务：自动重启服务。"
-		else
-			case "$restart_week_mode" in
-				1|2|3|4|5|6|7)
-					local svr_t=$(build_time "$restart_week_mode" "${restart_time_mode:-04:00}")
-					echo "$svr_t ${setsid_cmd}/etc/init.d/$CONFIG restart cron > /dev/null 2>&1 &" >>"$_cron_stage"
-					echolog "配置定时任务：自动重启服务。"
-				;;
-			esac
-		fi
+		echo "*/15 * * * * /usr/share/${CONFIG}/app.sh housekeep > /dev/null 2>&1" >>"$_cron_stage"
 
 		# ===== rule update (native crond for daily, weekly, and fixed 6h/12h intervals) =====
 		local rules_update_week_mode=$(config_n_get @global_rules[0] update_week_mode)
@@ -1782,7 +1800,7 @@ start_dns() {
 		set_cache_var "DNS_COOP_ACTIVE_PORT" "${GLOBAL_DNSMASQ_PORT}"
 		DNS_REDIRECT_PORT=${GLOBAL_DNSMASQ_PORT}
 		echolog "  - 外置 DNS 协同模式已就绪：已跳过 53 端口劫持与系统 Dnsmasq 重启，固定分流上游监听于 [127.0.0.1:${GLOBAL_DNSMASQ_PORT}]"
-		$APP_PATH/lease2hosts.sh </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+		if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then register_procd_cmd "lease2hosts" "lease2hosts" "/dev/null" "" "/bin/sh" "$APP_PATH/lease2hosts.sh"; else $APP_PATH/lease2hosts.sh </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- & fi
 	elif [ "${RUN_NEW_DNSMASQ}" = "0" ]; then
 		lua $APP_PATH/helper_dnsmasq.lua stretch
 		lua $APP_PATH/helper_dnsmasq.lua add_rule -FLAG "default" -TMP_DNSMASQ_PATH "${GLOBAL_DNSMASQ_CONF_PATH}" -DNSMASQ_CONF_FILE "${GLOBAL_DNSMASQ_CONF}" \
@@ -1807,7 +1825,7 @@ start_dns() {
 		ln_run "$(first_type dnsmasq)" "dnsmasq_default" "/dev/null" -C ${GLOBAL_DNSMASQ_CONF} -x ${GLOBAL_ACL_PATH}/dnsmasq.pid
 		set_cache_var "ACL_default_dns_port" "${GLOBAL_DNSMASQ_PORT}"
 		DNS_REDIRECT_PORT=${GLOBAL_DNSMASQ_PORT}
-		$APP_PATH/lease2hosts.sh </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+		if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then register_procd_cmd "lease2hosts" "lease2hosts" "/dev/null" "" "/bin/sh" "$APP_PATH/lease2hosts.sh"; else $APP_PATH/lease2hosts.sh </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- & fi
 	fi
 	return 0
 }
@@ -1907,12 +1925,13 @@ wait_core_ready() {
 start() {
 	local _tl_t0="$(kwl_mono_ms)" _tl_env=0 _tl_core=0 _tl_nft=0
 	rm -f "${TMP_PATH}/core_emergency_fallback" 2>/dev/null
+	[ "${KWALL_PROCD_STAGE:-0}" = "1" ] && rm -rf "$PROCD_STAGE_DIR" 2>/dev/null && mkdir -p "$PROCD_STAGE_DIR" 2>/dev/null
 	busybox pgrep -f ${TMP_PATH}/bin > /dev/null 2>&1 && {
 		logger -t KWL-RESTART "Upgrade or overload residue is detected, and the subprocess is being called to perform complete cleaning..."
 		(stop "$1")
 		sleep 2
 	}
-	mkdir -p /tmp/etc /tmp/log $TMP_PATH $TMP_BIN_PATH $TMP_SCRIPT_FUNC_PATH $TMP_ACL_PATH $TMP_PATH2
+	mkdir -p /tmp/etc /tmp/log $TMP_PATH $TMP_BIN_PATH $TMP_ACL_PATH $TMP_PATH2
 	set_cache_var "LOCAL_DNS" "$LOCAL_DNS"
 	local _auto_dns_fb="223.5.5.5"
 	is_returnhome_mode && _auto_dns_fb="1.1.1.1"
@@ -1963,14 +1982,25 @@ start() {
 			KWALL_RESTART="" KWALL_FORCE_CLEAR_GUARD=1 stop
 			return 1
 		}
+	}
+	start_default_socks
+	if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then
+		set_cache_var "STAGE_NFT_READY" "$NFT_READY"
+		set_cache_var "STAGE_TL_T0" "$_tl_t0"
+		set_cache_var "STAGE_TL_ENV" "$_tl_env"
+		set_cache_var "STAGE_BOOT_ARG" "$1"
+		set_cache_var "STAGE_PROXY_IPV6" "${PROXY_IPV6:-0}"
+		set_cache_var "STAGE_IPV6_LEAK_GUARD" "${IPV6_LEAK_GUARD:-0}"
+		return 0
+	fi
+	if [ "$ENABLED_DEFAULT_ACL" = 1 ]; then
 		if ! wait_core_ready; then
 			echolog "核心监听端口或虚拟网卡就绪探测超时/异常退出，已自动解除重载防漏护盾并执行安全回滚。"
 			lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.core_ready_timeout', 'error', 'sing-box', '核心监听端口或 TUN 网卡未能在预期时间内就绪，已自动解除重载防漏护盾并回滚清理，避免设备断网。', true)" >/dev/null 2>&1
 			KWALL_RESTART="" KWALL_FORCE_CLEAR_GUARD=1 stop
 			return 1
 		fi
-	}
-	start_default_socks
+	fi
 	_tl_core="$(kwl_mono_ms)"
 	if [ "$NFT_READY" = "1" ]; then
 		( . "$APP_PATH/nftables.sh"; nft_start )
@@ -2033,6 +2063,88 @@ start() {
 	return 0
 }
 
+finalize_start() {
+	eval_cache_var
+	ENABLED=$(config_n_get @global[0] enabled 0)
+	SOCKS_ENABLED=$(config_n_get @global[0] socks_enabled 0)
+	local _boot_arg="${1:-$(get_cache_var "STAGE_BOOT_ARG")}"
+	local _tl_t0="$(get_cache_var "STAGE_TL_T0")"
+	local _tl_env="$(get_cache_var "STAGE_TL_ENV")"
+	local _tl_core=0 _tl_nft=0
+	NFT_READY="$(get_cache_var "STAGE_NFT_READY")"
+	PROXY_IPV6="$(get_cache_var "STAGE_PROXY_IPV6")"
+	IPV6_LEAK_GUARD="$(get_cache_var "STAGE_IPV6_LEAK_GUARD")"
+
+	if [ "$ENABLED_DEFAULT_ACL" = "1" ]; then
+		if ! wait_core_ready; then
+			echolog "核心监听端口或虚拟网卡就绪探测超时/异常退出，已自动解除重载防漏护盾并执行安全回滚。"
+			lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.core_ready_timeout', 'error', 'sing-box', '核心监听端口或 TUN 网卡未能在预期时间内就绪，已自动解除重载防漏护盾并回滚清理，避免设备断网。', true)" >/dev/null 2>&1
+			KWALL_RESTART="" KWALL_FORCE_CLEAR_GUARD=1 stop
+			return 1
+		fi
+	fi
+	_tl_core="$(kwl_mono_ms)"
+	if [ "$NFT_READY" = "1" ]; then
+		( . "$APP_PATH/nftables.sh"; nft_start )
+	fi
+	if [ -f "/var/run/${CONFIG}_reload_guard.state" ] && [ -f "$APP_PATH/nftables.sh" ]; then
+		( . "$APP_PATH/nftables.sh"; nft_clear_reload_guard )
+	fi
+	_tl_nft="$(kwl_mono_ms)"
+	set_cache_var "NFT_READY" "$NFT_READY"
+	has_explicit_sysctl_one() {
+		local key="$1"
+		grep -Eh "^[[:space:]]*${key}[[:space:]]*=[[:space:]]*1([[:space:]]*(#.*)?)?$" /etc/sysctl.conf /etc/sysctl.d/*.conf 2>/dev/null | grep -q .
+	}
+	if [ "$ENABLED_DEFAULT_ACL" = "1" ]; then
+		local _br_bak_file="/var/run/${CONFIG}_bridge_nf.bak"
+		if [ ! -f "$_br_bak_file" ]; then
+			local bridge_nf_ipt=$(sysctl -e -n net.bridge.bridge-nf-call-iptables 2>/dev/null)
+			local bridge_nf_ip6t=$(sysctl -e -n net.bridge.bridge-nf-call-ip6tables 2>/dev/null)
+			{
+				[ -n "$bridge_nf_ipt" ] && echo "bak_bridge_nf_ipt=${bridge_nf_ipt}"
+				[ -n "$bridge_nf_ip6t" ] && echo "bak_bridge_nf_ip6t=${bridge_nf_ip6t}"
+			} > "$_br_bak_file" 2>/dev/null
+		fi
+		if ! has_explicit_sysctl_one "net.bridge.bridge-nf-call-iptables"; then
+			sysctl -w net.bridge.bridge-nf-call-iptables=0 >/dev/null 2>&1
+		fi
+		if { [ "$PROXY_IPV6" = "1" ] || [ "${IPV6_LEAK_GUARD:-0}" = "1" ]; } && ! has_explicit_sysctl_one "net.bridge.bridge-nf-call-ip6tables"; then
+			sysctl -w net.bridge.bridge-nf-call-ip6tables=0 >/dev/null 2>&1
+		fi
+	fi
+
+	start_crontab "$_boot_arg"
+	kwall_config_guard_backup
+	local _tl_end="$(kwl_mono_ms)"
+	if [ "${_tl_t0:-0}" -gt 0 ] 2>/dev/null && [ "${_tl_end:-0}" -ge "${_tl_t0:-0}" ] 2>/dev/null; then
+		echolog "⏱ [启动时间线] 总耗时 $((_tl_end - _tl_t0))ms (环境预检 $((_tl_env - _tl_t0))ms · 核心与DNS $((_tl_core - _tl_env))ms · 防火墙规则 $((_tl_nft - _tl_core))ms)"
+	fi
+	if [ ! -f "/var/run/${CONFIG}_boot_checked" ]; then
+		mkdir -p /var/run 2>/dev/null
+		: > "/var/run/${CONFIG}_boot_checked"
+		if [ "$_boot_arg" = "boot" ] && [ -f "/etc/kwall/.run_sentinel" ]; then
+			local _boot_up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 9999)
+			if [ "${_boot_up:-9999}" -lt 600 ] 2>/dev/null; then
+				lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.unclean_exit', 'warn', 'system', '检测到路由器上次在服务运行期间意外断电或非正常重启，KWall 已自动恢复代理服务')" >/dev/null 2>&1
+			fi
+		fi
+	fi
+	if [ "$ENABLED_DEFAULT_ACL" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; then
+		if [ ! -f "/etc/kwall/.run_sentinel" ]; then
+			mkdir -p /etc/kwall 2>/dev/null
+			: > /etc/kwall/.run_sentinel 2>/dev/null
+		fi
+	fi
+	lua -e "local api = require 'luci.kwall.api'; pcall(api.save_hot_reload_snapshot, 'full_reload')" >/dev/null 2>&1
+	echolog "运行完成！\n"
+
+	if [ "$_boot_arg" = "boot" ] && { [ "$ENABLED" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; }; then
+		boot_catchup_all </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+	fi
+	return 0
+}
+
 record_config_check_rejected() {
 	local _err_src="$1"
 	local _fallback_msg="$2"
@@ -2060,7 +2172,8 @@ stop() {
 	fi
 	[ -f "$APP_PATH/nftables.sh" ] && ( . "$APP_PATH/nftables.sh"; nft_stop )
 	delete_ip2route
-	for _mp in $(busybox pgrep -f "${CONFIG}/(monitor|socks_auto_switch|lease2hosts)\.sh" 2>/dev/null); do
+	rm -rf "$PROCD_STAGE_DIR" 2>/dev/null
+	for _mp in $(busybox pgrep -f "${CONFIG}/(socks_auto_switch|lease2hosts)\.sh" 2>/dev/null); do
 		busybox pgrep -P "$_mp" 2>/dev/null | xargs -r kill -9 >/dev/null 2>&1
 		kill -9 "$_mp" >/dev/null 2>&1
 	done
@@ -2415,6 +2528,7 @@ get_local_dns
 arg1=$1
 shift
 fast_core_reload() {
+	local _force_fr="${1:-0}"
 	local _fr_t0="$(kwl_mono_ms)" _fr_t_gen=0 _fr_t_swap=0
 	eval_cache_var
 	[ "$(config_n_get @global[0] enabled 0)" = "1" ] || return 1
@@ -2429,7 +2543,7 @@ fast_core_reload() {
 		[ -n "$_cng_bin" ] || return 1
 	fi
 
-	lua -e "local api = require 'luci.kwall.api'; os.exit(api.prepare_fast_core_reload_files() and 0 or 1)" >/dev/null 2>&1 || return 1
+	KW_FR_FORCE="$_force_fr" lua -e "local api = require 'luci.kwall.api'; os.exit(api.prepare_fast_core_reload_files(nil, { force = (os.getenv('KW_FR_FORCE') == '1') }) and 0 or 1)" >/dev/null 2>&1 || return 1
 
 	local _next_cfg="${GLOBAL_ACL_PATH}/global.json.next"
 	local _test_log="${TMP_PATH}/fast_reload_test.log"
@@ -2437,7 +2551,7 @@ fast_core_reload() {
 	if ! "$SINGBOX_BIN" check -c "$_next_cfg" > "$_test_log" 2>&1; then
 		if [ "$(config_n_get @global_singbox[0] custom_override_enable 0)" = "1" ]; then
 			local _fov_err="$(head -n 2 "$_test_log" 2>/dev/null | tr '\r\n' ' ')"
-			if KWALL_SKIP_JSON_OVERRIDE=1 lua -e "local api = require 'luci.kwall.api'; os.exit(api.prepare_fast_core_reload_files() and 0 or 1)" >/dev/null 2>&1 \
+			if KWALL_SKIP_JSON_OVERRIDE=1 KW_FR_FORCE="$_force_fr" lua -e "local api = require 'luci.kwall.api'; os.exit(api.prepare_fast_core_reload_files(nil, { force = (os.getenv('KW_FR_FORCE') == '1') }) and 0 or 1)" >/dev/null 2>&1 \
 				&& "$SINGBOX_BIN" check -c "$_next_cfg" > "$_test_log" 2>&1; then
 				_fast_ov_bypassed=1
 				printf '%s\n' "${_fov_err:-invalid override}" > "${TMP_PATH}/json_override_bypassed"
@@ -2472,10 +2586,14 @@ fast_core_reload() {
 	fi
 
 	local _sb_log="/dev/null" _cng_log="/dev/null"
-	[ "$(config_n_get @global[0] log_node 1)" = "1" ] && _sb_log="${GLOBAL_ACL_PATH}/global.log"
+	{ [ "$(config_n_get @global[0] log_node 1)" = "1" ] || [ -f "${TMP_PATH}/trace_session.json" ]; } && _sb_log="${GLOBAL_ACL_PATH}/global.log"
 	[ "$(config_n_get @global[0] log_chinadns_ng 0)" = "1" ] && _cng_log="${GLOBAL_ACL_PATH}/chinadns_ng.log"
 
-	mkdir -p "$LOCK_PATH" "$TMP_SCRIPT_FUNC_PATH" "${TMP_PATH}/script_rstats" 2>/dev/null
+	mkdir -p "$LOCK_PATH" 2>/dev/null
+	local _use_procd_hot=0
+	if [ -f "${PROCD_STAGE_DIR}/sing-box_global.cmd" ] && command -v ubus >/dev/null 2>&1 && ubus list service >/dev/null 2>&1; then
+		_use_procd_hot=1
+	fi
 	if ! (
 		command exec 8>"${LOCK_PATH}/${CONFIG}_dnsmasq_sync.lock" || exit 1
 		flock -x 8 || exit 1
@@ -2487,27 +2605,16 @@ fast_core_reload() {
 			[ -f "${GLOBAL_ACL_PATH}/chinadns_gen_args.json.next" ] && mv -f "${GLOBAL_ACL_PATH}/chinadns_gen_args.json.next" "${GLOBAL_ACL_PATH}/chinadns_gen_args.json"
 		fi
 
-		_old_pids=""
-		for _sf in "$TMP_SCRIPT_FUNC_PATH"/*; do
-			[ -f "$_sf" ] || continue
-			_match=0
-			grep -qF "${GLOBAL_ACL_PATH}/global.json" "$_sf" 2>/dev/null && _match=1
-			if [ "$_need_cng" = "1" ] && grep -qF "${GLOBAL_ACL_PATH}/chinadns_ng.conf" "$_sf" 2>/dev/null; then
-				_match=1
+		if [ "$_use_procd_hot" = "1" ]; then
+			KWALL_PROCD_STAGE=1 ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
+			if [ "$_need_cng" = "1" ]; then
+				KWALL_PROCD_STAGE=1 ln_run "$_cng_bin" "chinadns_ng" "${_cng_log}" -C "${GLOBAL_ACL_PATH}/chinadns_ng.conf" || exit 1
 			fi
-			if [ "$_match" = "1" ]; then
-				{
-					IFS= read -r _fpid
-					IFS= read -r _fstime
-				} < "$_sf"
-				if [ -n "$_fpid" ] && [ "$(get_process_start_time "$_fpid")" = "$_fstime" ]; then
-					_old_pids="${_old_pids} ${_fpid}"
-				fi
-				_sbase="$(basename "$_sf")"
-				rm -f "$_sf" "${TMP_PATH}/script_rstats/${_sbase}.count" 2>/dev/null
-			fi
-		done
+			/etc/init.d/${CONFIG} procd_hot_sync 8>&- >/dev/null 2>&1 || exit 1
+			exit 0
+		fi
 
+		_old_pids=""
 		for _ep in $(busybox pgrep -f "${GLOBAL_ACL_PATH}/global\.json" 2>/dev/null); do
 			case " ${_old_pids} " in *" ${_ep} "*) ;; *) _old_pids="${_old_pids} ${_ep}" ;; esac
 		done
@@ -2516,7 +2623,6 @@ fast_core_reload() {
 				case " ${_old_pids} " in *" ${_ep} "*) ;; *) _old_pids="${_old_pids} ${_ep}" ;; esac
 			done
 		fi
-
 		for _op in $_old_pids; do
 			kill -TERM "$_op" 2>/dev/null
 		done
@@ -2674,6 +2780,10 @@ case $arg1 in
 run_socks)
 	run_socks "$@"
 	;;
+fast_core_reload)
+	fast_core_reload "$@"
+	exit $?
+	;;
 try_hot_reload)
 	try_hot_reload
 	exit $?
@@ -2690,6 +2800,18 @@ start_crontab)
 	SOCKS_ENABLED=$(config_n_get @global[0] socks_enabled 0)
 	ENABLED_DEFAULT_ACL=$(get_cache_var "ENABLED_DEFAULT_ACL")
 	start_crontab "$@"
+	;;
+prepare_daemons)
+	KWALL_PROCD_STAGE=1 start "$@"
+	exit $?
+	;;
+finalize_start)
+	finalize_start "$@"
+	exit $?
+	;;
+housekeep)
+	housekeep_ram_logs
+	exit 0
 	;;
 start)
 	start "$@"

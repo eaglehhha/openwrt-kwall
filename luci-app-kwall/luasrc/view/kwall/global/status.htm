@@ -20,9 +20,9 @@ local init_fo_enabled = map:get("@global[0]", "failover_enable") == "1"
 local INIT_PROTO_LABELS = {
 	vless = "VLESS", vmess = "VMess", trojan = "Trojan",
 	shadowsocks = "SS", ss = "SS", hysteria2 = "Hysteria2", hy2 = "Hysteria2",
-	hysteria = "Hysteria", tuic = "TUIC", anytls = "AnyTLS",
+	tuic = "TUIC", anytls = "AnyTLS",
 	wireguard = "WireGuard", warp = "WARP", socks = "SOCKS",
-	http = "HTTP", ssh = "SSH", mieru = "Mieru", naive = "Naive",
+	http = "HTTP", ssh = "SSH", naive = "Naive",
 	shadowtls = "ShadowTLS", masque = "MASQUE", _urltest = "URLTest",
 }
 local function init_clean_parts(sec, fallback_id)

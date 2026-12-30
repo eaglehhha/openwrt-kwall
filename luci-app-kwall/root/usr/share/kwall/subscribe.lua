@@ -788,16 +788,17 @@ local function normalize_vless_flow(flow_val)
 	return f
 end
 
-local function apply_kcp_extra_params(result, params)
-	if not params then return end
-	if params.kcp_mtu and tonumber(params.kcp_mtu) then result.mkcp_mtu = tostring(tonumber(params.kcp_mtu)) end
-	if params.kcp_tti and tonumber(params.kcp_tti) then result.mkcp_tti = tostring(tonumber(params.kcp_tti)) end
-	if params.kcp_up and tonumber(params.kcp_up) then result.mkcp_uplinkCapacity = tostring(tonumber(params.kcp_up)) end
-	if params.kcp_down and tonumber(params.kcp_down) then result.mkcp_downlinkCapacity = tostring(tonumber(params.kcp_down)) end
-	if params.kcp_cong == "1" or params.kcp_cong == "true" then result.mkcp_congestion = "1" end
-	if params.kcp_rbuf and tonumber(params.kcp_rbuf) then result.mkcp_readBufferSize = tostring(tonumber(params.kcp_rbuf)) end
-	if params.kcp_wbuf and tonumber(params.kcp_wbuf) then result.mkcp_writeBufferSize = tostring(tonumber(params.kcp_wbuf)) end
-end
+local VALID_SS_METHODS = {
+	["none"] = true,
+	["aes-128-gcm"] = true,
+	["aes-192-gcm"] = true,
+	["aes-256-gcm"] = true,
+	["chacha20-ietf-poly1305"] = true,
+	["xchacha20-ietf-poly1305"] = true,
+	["2022-blake3-aes-128-gcm"] = true,
+	["2022-blake3-aes-256-gcm"] = true,
+	["2022-blake3-chacha20-poly1305"] = true,
+}
 
 local function parse_raw_http_list(value)
 	if not value or value == "" then return nil end
@@ -923,14 +924,15 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 		end
 
-		result.alter_id = info.aid
 		result.address = info.add
 		result.port = info.port
 		result.protocol = 'vmess'
 		result.uuid = info.id
 		result.remarks = info.ps
-		-- result.mux = 1
-		-- result.mux_concurrency = 8
+		if (tonumber(info.aid) or 0) > 0 then
+			result.error_msg = "已移除非 AEAD 旧版 VMess 协议 (alterId > 0)。"
+			return result
+		end
 
 		info.path = (info.path and info.path ~= "") and info.path or nil
 
@@ -938,16 +940,22 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		info.net = string.lower(info.net)
 		if info.net == "raw" then info.net = "tcp" end
 		if info.net == "splithttp" then info.net = "xhttp" end
-		if info.net == "kcp" then info.net = "mkcp" end
+		if info.net == "kcp" or info.net == "mkcp" or info.net == "quic" then
+			result.error_msg = "已移除旧版传输层 (" .. tostring(info.net) .. ")。"
+			return result
+		end
 		if info.net == "h2" then
 			info.net = "http"
 			result.transport = "http"
 		elseif info.net == "http" and tostring(info.tls or "") ~= "tls" and tostring(info.tls or "") ~= "1" then
-			info.net = "tcp"
-			info.type = "http"
-			result.transport = "tcp"
+			result.error_msg = "已移除明文 TCP HTTP 伪装传输层。"
+			return result
 		else
 			result.transport = info.net
+		end
+		if (info.net == "tcp") and tostring(info.type or ""):lower() == "http" then
+			result.error_msg = "已移除明文 TCP HTTP 伪装传输层。"
+			return result
 		end
 		if info.net == 'ws' then
 			result.ws_host = info.host
@@ -956,27 +964,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		if info.net == "http" then
 			result.http_host = parse_raw_http_list(info.host)
 			result.http_path = info.path
-		end
-		if info.net == 'raw' or info.net == 'tcp' then
-			if info.type and info.type ~= "http" then
-				info.type = "none"
-			end
-			result.tcp_guise = info.type
-			if result.tcp_guise == "http" then
-				result.tcp_guise_http_host = parse_raw_http_list(info.host)
-				result.tcp_guise_http_path = parse_raw_http_list(info.path)
-			end
-		end
-		if info.net == 'kcp' or info.net == 'mkcp' then
-			info.net = "mkcp"
-			result.mkcp_guise = info.type
-			result.mkcp_seed = info.seed
-			apply_kcp_extra_params(result, info)
-		end
-		if info.net == 'quic' then
-			result.quic_guise = info.type
-			result.quic_key = info.key
-			result.quic_security = info.security or info.securty
 		end
 		if info.net == 'grpc' then
 			result.grpc_serviceName = info.path
@@ -1056,26 +1043,19 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		result.remarks = UrlDecode(alias)
 		local info = content:sub(1, idx_sp - 1):gsub("/%?", "?")
 		local params = {}
+		local raw_sip003_plugin, raw_sip003_opts = nil, nil
 		if info:find("?", 1, true) then
 			local find_index = info:find("?", 1, true)
 			params = parse_uri_query_params(info:sub(find_index + 1), false)
-			if params.plugin then
+			if params.plugin and params.plugin ~= "" then
 				local plugin_info = params.plugin
-				local idx_pn = plugin_info:find(";")
+				local idx_pn = plugin_info:find(";", 1, true)
 				if idx_pn then
-					result.plugin = plugin_info:sub(1, idx_pn - 1)
-					result.plugin_opts = plugin_info:sub(idx_pn + 1, #plugin_info)
-					-- 部分订阅 ShadowTLS 采用 SIP003
-					result.plugin_opts = result.plugin_opts:gsub("^password=", "passwd=")
-					result.plugin_opts = result.plugin_opts:gsub(";password=", ";passwd=")
-					result.plugin_opts = result.plugin_opts:gsub("^version=([123])", "v%1=1")
-					result.plugin_opts = result.plugin_opts:gsub(";version=([123])", ";v%1=1")
+					raw_sip003_plugin = plugin_info:sub(1, idx_pn - 1)
+					raw_sip003_opts = plugin_info:sub(idx_pn + 1)
 				else
-					result.plugin = plugin_info
+					raw_sip003_plugin = plugin_info
 				end
-			end
-			if result.plugin and result.plugin == "simple-obfs" then
-				result.plugin = "obfs-local"
 			end
 			info = info:sub(1, find_index - 1)
 		end
@@ -1110,162 +1090,80 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 
 			local _method = (method or "none"):lower()
-			method = (_method == "chacha20-poly1305" and "chacha20-ietf-poly1305") or
+			method = (_method == "plain" and "none") or
+				(_method == "chacha20-poly1305" and "chacha20-ietf-poly1305") or
 				(_method == "xchacha20-poly1305" and "xchacha20-ietf-poly1305") or _method
+
+			if not VALID_SS_METHODS[method] then
+				result.error_msg = "已移除非 AEAD 旧版 SS 加密算法 (" .. tostring(method) .. ")。"
+				return result
+			end
 
 			result.method = method
 			result.password = password
-			result.uot = params.uot
+			result.uot = params.uot or params.udp
 			result.tcp_fast_open = params.tfo
 			result.use_finalmask = (params.fm and params.fm ~= "") and "1" or nil
 			result.finalmask = (params.fm and params.fm ~= "") and api.base64Encode(params.fm) or nil
 			result._preproxy_tag = (params.detour and params.detour ~= "") and params.detour or nil
 			result._bind_iface = (params.iface and params.iface ~= "") and params.iface or nil
 
-			if result.plugin then
-				if result.type == 'sing-box' then
-					if result.plugin ~= "obfs-local" and result.plugin ~= "v2ray-plugin" and result.plugin ~= "shadow-tls" then
-						result.error_msg = "Sing-Box 不支持 SS " .. result.plugin .. " 插件。"
-					else
-						result.plugin_enabled = "1"
-						-- 部分订阅 ShadowTLS 采用 SIP003
-						if result.plugin == "shadow-tls" then
-							for item in (result.plugin_opts or ""):gmatch("[^;]+") do
-								local key, value = item:match("^([^=]+)=(.*)$")
-								if key then
-									if key == "host" then result.shadowtls_serverName = value end
-									if key == "passwd" then result.shadowtls_password = value end
-								elseif item:match("^v[123]$") then
-									result.shadowtls_version = item:sub(2)
-								end
+			if raw_sip003_plugin and raw_sip003_plugin ~= "none" then
+				if raw_sip003_plugin == "shadow-tls" then
+					local st_ver = nil
+					local norm_opts = tostring(raw_sip003_opts or "")
+						:gsub("^password=", "passwd="):gsub(";password=", ";passwd=")
+						:gsub("^version=([123])", "v%1=1"):gsub(";version=([123])", ";v%1=1")
+					for item in norm_opts:gmatch("[^;]+") do
+						local key, value = item:match("^([^=]+)=(.*)$")
+						if key then
+							if key == "host" then result.shadowtls_serverName = value
+							elseif key == "passwd" then result.shadowtls_password = value
+							elseif key:match("^v([123])$") and value == "1" then st_ver = key:sub(2)
 							end
-							result.shadowtls = "1"
-							result.plugin_opts = nil
-							result.plugin_enabled = nil
+						elseif item:match("^v([123])$") then
+							st_ver = item:sub(2)
 						end
 					end
+					if st_ver == "1" or st_ver == "2" then
+						result.error_msg = "已移除旧版 ShadowTLS v1/v2，仅支持 ShadowTLS v3。"
+						return result
+					end
+					result.shadowtls = "1"
+					result.shadowtls_version = "3"
 				else
-					result.plugin_enabled = "1"
+					result.error_msg = "已移除 SS 外置 SIP003 插件 (" .. tostring(raw_sip003_plugin) .. ")。"
+					return result
 				end
 			end
 
 			if params.type then
-				params.type = string.lower(params.type)
-				if params.type == "splithttp" then params.type = "xhttp" end
-				if params.type == "raw" then params.type = "tcp" end
-				if params.type == "h2" or params.type == "http" then
-					params.type = "http"
-					result.transport = "http"
-				else
-					result.transport = params.type
+				local ptype = string.lower(params.type)
+				if ptype ~= "" and ptype ~= "tcp" and ptype ~= "raw" then
+					result.error_msg = "Sing-Box 原生 SS 出站不支持外置传输层 (" .. tostring(ptype) .. ")。"
+					return result
 				end
-				if result.type == "sing-box" then
-					if params.type == 'ws' then
-						result.ws_host = params.host
-						result.ws_path = params.path
-					end
-					if params.type == "http" then
-						result.transport = "http"
-						result.http_host = (params.host and params.host ~= "") and { params.host } or nil
-						result.http_path = params.path
-					end
-					if params.type == 'raw' or params.type == 'tcp' then
-						result.tcp_guise = params.headerType or "none"
-						if result.tcp_guise == "http" then
-							result.tcp_guise_http_host = parse_raw_http_list(params.host)
-							result.tcp_guise_http_path = parse_raw_http_list(params.path)
-						end
-					end
-					if params.type == 'kcp' or params.type == 'mkcp' then
-						result.transport = "mkcp"
-						result.mkcp_guise = params.headerType or "none"
-						result.mkcp_seed = params.seed
-						apply_kcp_extra_params(result, params)
-					end
-					if params.type == 'quic' then
-						result.quic_guise = params.headerType or "none"
-						result.quic_key = params.key
-						result.quic_security = params.quicSecurity or "none"
-					end
-					if params.type == 'grpc' then
-						if params.path then result.grpc_serviceName = params.path end
-						if params.serviceName then result.grpc_serviceName = params.serviceName end
-						result.grpc_mode = params.mode or "gun"
-					end
-					if params.type == 'xhttp' then
-						result.xhttp_host = params.host
-						result.xhttp_path = params.path
-						result.xhttp_mode = params.mode or "auto"
-						result.use_xhttp_extra = (params.extra and params.extra ~= "") and "1" or nil
-						result.xhttp_extra = (params.extra and params.extra ~= "") and api.base64Encode(params.extra) or nil
-						local success, Data = pcall(jsonParse, params.extra)
-						if success and type(Data) == "table" then
-							local ex = Data.extra or Data.Extra or Data
-							local dl = type(ex) == "table" and (ex.download or ex.downloadSettings or ex.DownloadSettings) or nil
-							local address = type(dl) == "table" and (dl.server or dl.address or dl.Address) or nil
-							result.download_address = (type(address) == "string" and address ~= "") and address:gsub("^%[", ""):gsub("%]$", "") or nil
-						end
-					end
-					result.tls = "0"
-					if params.security == "tls" or params.security == "reality" then
-						result.tls = "1"
-						result.tls_serverName = (params.sni and params.sni ~= "") and params.sni or params.host
-						result.alpn = params.alpn
-						if params.fp and params.fp ~= "" then
-							result.utls = "1"
-							result.fingerprint = params.fp
-						end
-						if params.ech and params.ech ~= "" then
-							result.ech = "1"
-							result.ech_config = params.ech
-						end
-						result.tls_pinSHA256 = params.pcs
-						result.tls_pubkeySHA256 = params.spki
-						result.tls_CertByName = params.vcn
-						if params.security == "reality" then
-							result.reality = "1"
-							result.reality_publicKey = params.pbk or nil
-							result.reality_shortId = params.sid or nil
-							result.reality_spiderX = params.spx or nil
-							result.use_mldsa65Verify = (params.pqv and params.pqv ~= "") and "1" or nil
-							result.reality_mldsa65Verify = params.pqv or nil
-							if params.rpq == "0" or params.rpq == "1" then result.reality_pq = params.rpq end
-						end
-					end
-					local insecure = params.allowinsecure or params.allowInsecure or params.insecure
-					result.tls_allowInsecure = resolve_tls_insecure(insecure, sub_allowinsecure)
-					result.uot = params.uot or params.udp
-				else
-					result.error_msg = "请安装 Sing-Box 以支持 SS 传输层配置。"
+				if tostring(params.headerType or ""):lower() == "http" then
+					result.error_msg = "已移除明文 TCP HTTP 伪装传输层。"
+					return result
 				end
 			end
 
 			if params["shadow-tls"] then
-				if result.type ~= "sing-box" then
-					result.error_msg = tostring(result.type or "当前核心") .. " 不支持 shadow-tls 插件。"
-				else
-					-- 解析SS Shadow-TLS 专用参数
-					local function parseShadowTLSParams(b64str, out)
-						local ok, data = pcall(jsonParse, base64Decode(b64str))
-						if not ok or type(data) ~= "table" then return end
-						if type(out) == "table" then
-							for k, v in pairs(data) do out[k] = v end
-						end
+				local ok_st, shadowtlsOpt = pcall(jsonParse, base64Decode(params["shadow-tls"]))
+				if ok_st and type(shadowtlsOpt) == "table" and next(shadowtlsOpt) then
+					local st_v = tostring(shadowtlsOpt.version or "3")
+					if st_v == "1" or st_v == "2" then
+						result.error_msg = "已移除旧版 ShadowTLS v1/v2，仅支持 ShadowTLS v3。"
+						return result
 					end
-
-					if result.type == "sing-box" then
-						local shadowtlsOpt = {}
-						parseShadowTLSParams(params["shadow-tls"], shadowtlsOpt)
-						if next(shadowtlsOpt) then
-							result.shadowtls = "1"
-							result.shadowtls_version = shadowtlsOpt.version or "1"
-							result.shadowtls_password = shadowtlsOpt.password
-							result.shadowtls_serverName = shadowtlsOpt.host
-							if shadowtlsOpt.fingerprint then
-								result.shadowtls_utls = "1"
-								result.shadowtls_fingerprint = shadowtlsOpt.fingerprint or "chrome"
-							end
-						end
+					result.shadowtls = "1"
+					result.shadowtls_version = "3"
+					result.shadowtls_password = shadowtlsOpt.password
+					result.shadowtls_serverName = shadowtlsOpt.host
+					if shadowtlsOpt.fingerprint then
+						result.shadowtls_utls = "1"
+						result.shadowtls_fingerprint = shadowtlsOpt.fingerprint or "chrome"
 					end
 				end
 			end
@@ -1327,6 +1225,14 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			params.type = string.lower(params.type)
 			if params.type == "splithttp" then params.type = "xhttp" end
 			if params.type == "raw" then params.type = "tcp" end
+			if params.type == "kcp" or params.type == "mkcp" or params.type == "quic" then
+				result.error_msg = "已移除旧版传输层 (" .. tostring(params.type) .. ")。"
+				return result
+			end
+			if (params.type == "tcp") and tostring(params.headerType or ""):lower() == "http" then
+				result.error_msg = "已移除明文 TCP HTTP 伪装传输层。"
+				return result
+			end
 			if params.type == "h2" or params.type == "http" then
 				params.type = "http"
 				result.transport = "http"
@@ -1341,24 +1247,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				result.transport = "http"
 				result.http_host = parse_raw_http_list(params.host)
 				result.http_path = params.path
-			end
-			if params.type == 'raw' or params.type == 'tcp' then
-				result.tcp_guise = params.headerType or "none"
-				if result.tcp_guise == "http" then
-					result.tcp_guise_http_host = parse_raw_http_list(params.host)
-					result.tcp_guise_http_path = parse_raw_http_list(params.path)
-				end
-			end
-			if params.type == 'kcp' or params.type == 'mkcp' then
-				result.transport = "mkcp"
-				result.mkcp_guise = params.headerType or "none"
-				result.mkcp_seed = params.seed
-				apply_kcp_extra_params(result, params)
-			end
-			if params.type == 'quic' then
-				result.quic_guise = params.headerType or "none"
-				result.quic_key = params.key
-				result.quic_security = params.quicSecurity or "none"
 			end
 			if params.type == 'grpc' then
 				result.grpc_serviceName = params.serviceName or params.path
@@ -1398,14 +1286,19 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		result.address = content.server
 		result.port = content.port
 		result.password = content.password
-		result.method = content.encryption
-		result.plugin = content.plugin
-		result.plugin_opts = content.plugin_options
-		if result.plugin and result.plugin ~= "" then
-			result.plugin_enabled = "1"
-		end
+		local ssd_m = tostring(content.encryption or "none"):lower()
+		ssd_m = (ssd_m == "plain" and "none") or (ssd_m == "chacha20-poly1305" and "chacha20-ietf-poly1305") or (ssd_m == "xchacha20-poly1305" and "xchacha20-ietf-poly1305") or ssd_m
+		result.method = ssd_m
 		result.group = content.airport
 		result.remarks = content.remarks
+		if not VALID_SS_METHODS[ssd_m] then
+			result.error_msg = "已移除非 AEAD 旧版 SS 加密算法 (" .. tostring(ssd_m) .. ")。"
+			return result
+		end
+		if content.plugin and content.plugin ~= "" and content.plugin ~= "none" then
+			result.error_msg = "已移除 SS 外置 SIP003 插件 (" .. tostring(content.plugin) .. ")。"
+			return result
+		end
 	elseif szType == "vless" then
 		if has_singbox then
 			result.type = 'sing-box'
@@ -1432,6 +1325,14 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			params.type = string.lower(params.type)
 			if params.type == "splithttp" then params.type = "xhttp" end
 			if params.type == "raw" then params.type = "tcp" end
+			if params.type == "kcp" or params.type == "mkcp" or params.type == "quic" then
+				result.error_msg = "已移除旧版传输层 (" .. tostring(params.type) .. ")。"
+				return result
+			end
+			if (params.type == "tcp") and tostring(params.headerType or ""):lower() == "http" then
+				result.error_msg = "已移除明文 TCP HTTP 伪装传输层。"
+				return result
+			end
 			if params.type == "h2" or params.type == "http" then
 				params.type = "http"
 				result.transport = "http"
@@ -1446,24 +1347,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 				result.transport = "http"
 				result.http_host = parse_raw_http_list(params.host)
 				result.http_path = params.path
-			end
-			if params.type == 'raw' or params.type == 'tcp' then
-				result.tcp_guise = params.headerType or "none"
-				if result.tcp_guise == "http" then
-					result.tcp_guise_http_host = parse_raw_http_list(params.host)
-					result.tcp_guise_http_path = parse_raw_http_list(params.path)
-				end
-			end
-			if params.type == 'kcp' or params.type == 'mkcp' then
-				result.transport = "mkcp"
-				result.mkcp_guise = params.headerType or "none"
-				result.mkcp_seed = params.seed
-				apply_kcp_extra_params(result, params)
-			end
-			if params.type == 'quic' then
-				result.quic_guise = params.headerType or "none"
-				result.quic_key = params.key
-				result.quic_security = params.quicSecurity or "none"
 			end
 			if params.type == 'grpc' then
 				if params.path then result.grpc_serviceName = params.path end
@@ -1534,46 +1417,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 
 
 		end
-	elseif szType == 'hysteria' then
-		if has_singbox then
-			result.type = 'sing-box'
-			result.protocol = "hysteria"
-		else
-			log("跳过 Hysteria 节点，因未安装 Hysteria 核心程序 Sing-box。")
-			return nil
-		end
-
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-
-		local query = split(content:gsub("/%?", "?"), '%?')
-		local host_port = query[1]
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		result.address, result.port = parse_host_port(host_port, "443")
-		result.hysteria_obfs = params.obfsParam
-		result.hysteria_auth_type = "string"
-		result.hysteria_auth_password = params.auth
-		result.tls_serverName = params.peer or params.sni or ""
-		result.tls_pinSHA256 = params.pcs or params.pinSHA256
-		local insecure = params.allowinsecure or params.allowInsecure or params.insecure
-		result.tls_allowInsecure = resolve_tls_insecure(insecure, sub_allowinsecure)
-		result.alpn = params.alpn
-		result.hysteria_up_mbps = (params.upmbps and tonumber(params.upmbps) and tonumber(params.upmbps) > 0) and params.upmbps or "50"
-		result.hysteria_down_mbps = (params.downmbps and tonumber(params.downmbps) and tonumber(params.downmbps) > 0) and params.downmbps or "200" 
-		result.hysteria_hop = params.mport
-		result.tls_CertByName = params.vcn
-
 	elseif szType == 'hysteria2' or szType == 'hy2' then
 		local alias = ""
 		if content:find("#") then
@@ -1604,13 +1447,13 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			result.ech = "1"
 			result.ech_config = params.ech
 		end
-		if params["obfs-password"] or params["obfs_password"] then
-			result.hysteria2_obfs_type = params.obfs or "salamander"
-			result.hysteria2_obfs_password = params["obfs-password"] or params["obfs_password"]
+		if params.obfs and params.obfs ~= "" and params.obfs ~= "salamander" then
+			result.error_msg = "Hysteria2 仅支持 salamander 混淆，已移除 " .. tostring(params.obfs) .. "。"
+			return result
 		end
-		if params.obfs == "gecko" then
-			result.hysteria2_obfs_MinPacketSize = params.minpacketsize or "512"
-			result.hysteria2_obfs_MaxPacketSize = params.maxpacketsize or "1200"
+		if params["obfs-password"] or params["obfs_password"] then
+			result.hysteria2_obfs_type = "salamander"
+			result.hysteria2_obfs_password = params["obfs-password"] or params["obfs_password"]
 		end
 		if has_singbox then
 			result.type = 'sing-box'
@@ -1758,38 +1601,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			result.naive_quic = "1"
 			result.naive_congestion_control = params.congestion_control or "bbr"
 		end
-	elseif szType == "snell" then
-		if has_singbox then
-			result.type = 'sing-box'
-			result.protocol = "snell"
-		else
-			log("跳过 Snell 节点，因未安装 Sing-Box 核心程序 (最低要求 1.14.0+)。")
-			return nil
-		end
-
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local u_part, host_port, q_part = split_uri_userinfo_host_query(content)
-		if u_part then
-			result.snell_psk = UrlDecode(u_part:gsub("%+", "%%2B"))
-		end
-		local params = parse_uri_query_params(q_part, true)
-		result.address, result.port = parse_host_port(host_port, "443")
-		result.snell_psk = params.psk or result.snell_psk
-		result.password = params.userkey
-		result.snell_version = params.version or "4"
-		if result.snell_version == "4" then
-			result.snell_obfs_mode = params.obfs or "none"
-			result.snell_obfs_host = params['obfs-host'] or params.obfs_host
-		else
-			result.snell_mode = params.mode or "default"
-		end
-		result.snell_reuse = (params.reuse == "1") and "1" or "0"
 	elseif szType == "wireguard" then
 		-- wireguard://<客户端私钥>@<服务器>:<端口>?publicKey=<服务器公钥>&address=<客户端地址>&mtu=1420&persistent-keepalive=25#节点名
 		if has_singbox then
@@ -2019,146 +1830,6 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 		end
 		if not result.remarks or result.remarks == "" then result.remarks = "Cloudflare WARP" end
-	elseif szType == "mieru" or szType == "mierus" then
-		if not (has_singbox and api.singbox_has_mieru()) then
-			log("跳过 Mieru 节点，因当前核心未启用 with_mieru 编译支持。")
-			return nil
-		end
-		result.type = "sing-box"
-		result.protocol = "mieru"
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local query = split(content, "%?")
-		local auth, host_port = (query[1] or ""):match("^(.-)@(.*)$")
-		host_port = (host_port or query[1] or ""):gsub("/+$", "")
-		auth = auth or ""
-		local idx = auth:find(":", 1, true)
-		if idx then
-			result.username = UrlDecode(auth:sub(1, idx - 1))
-			result.password = UrlDecode(auth:sub(idx + 1))
-		elseif auth ~= "" then
-			result.username = UrlDecode(auth)
-		end
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1))
-			end
-		end
-		result.address, result.port = parse_host_port(host_port, "443")
-		result.mieru_transport = (params.transport or params.protocol or "TCP"):upper() == "UDP" and "UDP" or "TCP"
-		result.mieru_port_range = params["port-range"] or params.port_range or params.ports
-		result.mieru_multiplexing = params.multiplexing
-		result.mieru_handshake_mode = params["handshake-mode"] or params.handshake_mode
-		result.mieru_mtu = params.mtu
-	elseif szType == "sudoku" then
-		if not (has_singbox and api.is_singbox_extended() and (api.get_singbox_tags() or ""):find("with_sudoku", 1, true)) then
-			log("跳过 Sudoku 节点，因当前核心未启用 with_sudoku 编译支持。")
-			return nil
-		end
-		result.type = "sing-box"
-		result.protocol = "sudoku"
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local auth, rest = "", content
-		if content:find("@") then
-			local s_at = content:find("@", 1, true)
-			auth = content:sub(1, s_at - 1)
-			rest = content:sub(s_at + 1)
-		end
-		local query = split(rest:gsub("/%?", "?"), "%?")
-		local host_port = query[1] or ""
-		local params = {}
-		for _, v in pairs(split(query[2] or "", "&")) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1):gsub("%+", "%%2B"))
-			end
-		end
-		result.address, result.port = parse_host_port(host_port, "443")
-		result.sudoku_key = (auth ~= "") and UrlDecode(auth:gsub("%+", "%%2B")) or params.key
-		result.sudoku_aead = params.aead or params.aead_method or "chacha20-poly1305"
-		result.sudoku_table_type = params.table_type or params["table-type"]
-		result.sudoku_padding_min = params.padding_min
-		result.sudoku_padding_max = params.padding_max
-		result.sudoku_custom_table = params.custom_table
-		result.sudoku_multiplex = params.multiplex
-		result.sudoku_http_mask = (params.http_mask == "0" or params.http_mask == "false") and "0" or "1"
-		result.sudoku_http_mask_mode = params.mode or params.http_mask_mode
-		result.sudoku_http_mask_host = params.host or params.http_mask_host
-		result.sudoku_path_root = params.path_root
-		if params.tls == "1" or params.tls == "true" or params.security == "tls" then
-			result.tls = "1"
-			result.tls_serverName = params.sni or params.host
-			local insecure = params.allowinsecure or params.insecure
-			result.tls_allowInsecure = (insecure == "1" or insecure == "true") and "1" or "0"
-		end
-	elseif szType == "trusttunnel" then
-		if not (has_singbox and api.is_singbox_extended() and (api.get_singbox_tags() or ""):find("with_trusttunnel", 1, true)) then
-			log("跳过 TrustTunnel 节点，因当前核心未启用 with_trusttunnel 编译支持。")
-			return nil
-		end
-		result.type = "sing-box"
-		result.protocol = "trusttunnel"
-		local alias = ""
-		if content:find("#") then
-			local idx_sp = content:find("#")
-			alias = content:sub(idx_sp + 1, -1)
-			content = content:sub(0, idx_sp - 1)
-		end
-		result.remarks = UrlDecode(alias)
-		local auth, rest = "", content
-		if content:find("@") then
-			local s_at = content:find("@", 1, true)
-			auth = content:sub(1, s_at - 1)
-			rest = content:sub(s_at + 1)
-		end
-		local idx_c = auth:find(":", 1, true)
-		if idx_c then
-			result.username = UrlDecode(auth:sub(1, idx_c - 1):gsub("%+", "%%2B"))
-			result.password = UrlDecode(auth:sub(idx_c + 1):gsub("%+", "%%2B"))
-		elseif auth ~= "" then
-			result.username = UrlDecode(auth:gsub("%+", "%%2B"))
-		end
-		local query = split(rest:gsub("/%?", "?"), "%?")
-		local host_port = query[1] or ""
-		local params = {}
-		for _, v in pairs(split(query[2] or "", "&")) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1):gsub("%+", "%%2B"))
-			end
-		end
-		result.address, result.port = parse_host_port(host_port, "443")
-		result.trusttunnel_quic = (params.quic == "1" or params.quic == "true") and "1" or "0"
-		result.trusttunnel_health_check = (params.health_check == "0" or params.health_check == "false") and "0" or "1"
-		result.trusttunnel_congestion = params.congestion or params.congestion_controller
-		result.tls = "1"
-		result.tls_serverName = params.sni
-		result.tls_disable_sni = (params.disable_sni == "1" or params.disable_sni == "true") and "1" or "0"
-		result.alpn = params.alpn
-		if params.fp and params.fp ~= "" then
-			result.utls = "1"
-			result.fingerprint = params.fp
-		end
-		if params.ech and params.ech ~= "" then
-			result.ech = "1"
-			result.ech_config = params.ech
-		end
-		result.tls_pubkeySHA256 = params.spki
-		local insecure = params.allowinsecure or params.insecure
-		result.tls_allowInsecure = resolve_tls_insecure(insecure, sub_allowinsecure)
 	else
 		log("暂时不支持 " .. szType .. " 类型的节点订阅，跳过此节点。")
 		return nil
@@ -2424,17 +2095,15 @@ end
 -- 匹配字段的权重累加，关键字段权重（5）严格大于所有辅助字段权重之和（4）。
 local match_fields = {
 	-- 用户及认证信息
-	uuid = 5, username = 5, password = 5, hysteria_auth_password = 5, hysteria2_auth_password = 5,
-	snell_psk = 5, wireguard_public_key = 5, reality_publicKey = 5,
+	uuid = 5, username = 5, password = 5, hysteria2_auth_password = 5,
+	wireguard_public_key = 5, reality_publicKey = 5,
 	masque_private_key = 5, warp_private_key = 5, shadowtls_password = 5,
-	sudoku_key = 5, quic_key = 5, mkcp_seed = 5,
 	-- 路径及服务名称
 	ws_path = 5, http_path = 5, xhttp_path = 5, httpupgrade_path = 5,
-	tcp_guise_http_path = 5, grpc_serviceName = 5, masque_path = 5, sudoku_path_root = 5,
+	grpc_serviceName = 5, masque_path = 5,
 	-- 请求域名、SNI 及优选覆盖地址
 	ws_host = 5, http_host = 5, xhttp_host = 5, httpupgrade_host = 5,
-	tcp_guise_http_host = 5, tls_serverName = 5, shadowtls_serverName = 5,
-	snell_obfs_host = 5, sudoku_http_mask_host = 5, override_address = 5,
+	tls_serverName = 5, shadowtls_serverName = 5, override_address = 5,
 	-- 协议及传输方式，仅作辅助
 	protocol = 1, transport = 1, method = 1, flow = 1
 }
@@ -2577,7 +2246,7 @@ local function update_subscribe_info()
 end
 
 local function calc_deterministic_sub_id(group_name, vals, seq_map)
-	local auth = tostring(vals.uuid or vals.password or vals.hysteria2_auth_password or vals.hysteria_auth_password or vals.hysteria_auth_string or vals.snell_psk or vals.wireguard_secret_key or vals.warp_private_key or vals.warp_license or vals.masque_private_key or vals.masque_license or vals.masque_warp_private_key or vals.sudoku_key or vals.username or "")
+	local auth = tostring(vals.uuid or vals.password or vals.hysteria2_auth_password or vals.wireguard_secret_key or vals.warp_private_key or vals.warp_license or vals.masque_private_key or vals.masque_license or vals.masque_warp_private_key or vals.username or "")
 	local transport = table.concat({
 		tostring(vals.transport or ""),
 		tostring(vals.ws_path or vals.http_path or vals.httpupgrade_path or vals.xhttp_path or vals.grpc_serviceName or vals.masque_path or ""),
@@ -2588,8 +2257,8 @@ local function calc_deterministic_sub_id(group_name, vals, seq_map)
 		tostring(group_name or ""):lower(),
 		tostring(vals.type or ""):lower(),
 		tostring(vals.protocol or ""):lower(),
-		tostring(vals.address or vals.hysteria2_realm_url or ""):lower(),
-		tostring(vals.port or vals.hysteria2_hop or vals.hysteria_hop or vals.mieru_port_range or ""),
+		tostring(vals.address or ""):lower(),
+		tostring(vals.port or vals.hysteria2_hop or ""),
 		auth,
 		transport
 	}, "|")

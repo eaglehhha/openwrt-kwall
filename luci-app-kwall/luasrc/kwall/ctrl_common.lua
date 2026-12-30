@@ -348,7 +348,7 @@ local function clash_api_request(method, path, body_tbl, timeout_sec)
 		args[#args + 1] = "-d " .. util.shellquote(jsonStringify(body_tbl))
 	end
 	local url = "http://127.0.0.1:" .. tostring(api_port) .. path
-	if method == "PUT" or method == "DELETE" or (method == "POST" and not body_tbl) then
+	if method == "PUT" or method == "PATCH" or method == "DELETE" or (method == "POST" and not body_tbl) then
 		local code_s = luci.sys.exec(table.concat(args, " ") .. " -o /dev/null -w '%{http_code}' " .. util.shellquote(url) .. " 2>/dev/null") or ""
 		return nil, tonumber(code_s) or 0
 	end

@@ -339,6 +339,15 @@ local function expand_geosite_tags(specs, dest_table, lookup_table, per_spec_out
 	end
 end
 
+local _crl_memo = {}
+local function get_memo_custom_rule_lists(simple_util, eff_rh)
+	local k = eff_rh and "1" or "0"
+	if not _crl_memo[k] then
+		_crl_memo[k] = (simple_util and simple_util.load_custom_rule_lists) and simple_util.load_custom_rule_lists(eff_rh) or {}
+	end
+	return _crl_memo[k]
+end
+
 local function compile_user_domain_list(rule_basename, filter_stock_in_rh)
 	local ok_su, simple_util = pcall(require, "luci.kwall.util_simple_shunt")
 	if ok_su and simple_util and simple_util.ensure_user_rule_files_migrated then
@@ -348,11 +357,25 @@ local function compile_user_domain_list(rule_basename, filter_stock_in_rh)
 	local cache_base = CACHE_RULES_PATH .. "/" .. rule_basename .. (eff_rh and "_rh" or "")
 	local sig_path = cache_base .. ".sig"
 	local ok_path = cache_base .. "_ok"
+
+	local src_tokens = {}
+	if ok_su and simple_util and simple_util.load_custom_rule_lists then
+		local crl = get_memo_custom_rule_lists(simple_util, eff_rh)
+		if rule_basename == "block_host" then
+			src_tokens = crl.block_domains or {}
+		elseif rule_basename == "direct_host" then
+			src_tokens = crl.direct_domains or {}
+		elseif rule_basename == "proxy_host" then
+			for _, t in ipairs(crl.promoted_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
+			for _, t in ipairs(crl.user_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
+			for _, t in ipairs(crl.stock_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
+		end
+	end
+	local raw_tokens_blob = table.concat(src_tokens, "\n")
+	local tokens_digest = (api.md5_string and api.md5_string(raw_tokens_blob)) or (tostring(#src_tokens) .. ":" .. tostring(#raw_tokens_blob))
 	local cur_sig = table.concat({
-		"r36_builtin",
-		file_sig(USER_RULES_PATH .. "/block_host"),
-		file_sig(USER_RULES_PATH .. "/direct_host"),
-		file_sig(USER_RULES_PATH .. "/proxy_host"),
+		"r76_uci_crl",
+		tokens_digest,
 		file_sig(get_geosite_dat_path()),
 		eff_rh and "rh1" or "rh0"
 	}, "|")
@@ -364,19 +387,6 @@ local function compile_user_domain_list(rule_basename, filter_stock_in_rh)
 
 	local domains, lookup = {}, {}
 	local geosite_specs, geosite_seen = {}, {}
-	local src_tokens = {}
-	if ok_su and simple_util and simple_util.load_custom_rule_lists then
-		local crl = simple_util.load_custom_rule_lists(eff_rh)
-		if rule_basename == "block_host" then
-			src_tokens = crl.block_domains or {}
-		elseif rule_basename == "direct_host" then
-			src_tokens = crl.direct_domains or {}
-		elseif rule_basename == "proxy_host" then
-			for _, t in ipairs(crl.promoted_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
-			for _, t in ipairs(crl.user_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
-			for _, t in ipairs(crl.stock_proxy_domains or {}) do src_tokens[#src_tokens + 1] = t end
-		end
-	end
 	for _, tok in ipairs(src_tokens) do
 		local line = api.trim(tok or "")
 		if line ~= "" then

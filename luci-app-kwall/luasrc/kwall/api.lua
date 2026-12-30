@@ -497,16 +497,6 @@ function ensure_singleton_sections(types_list)
 	return false
 end
 
-function is_main_menu_hidden()
-	local cur = require("luci.model.uci").cursor()
-	local hidden = false
-	cur:foreach(c_config, "global", function(s)
-		hidden = (s.hide_from_luci == "1")
-		return false
-	end)
-	return hidden == true
-end
-
 function is_server_menu_visible()
 	local cur = require("luci.model.uci").cursor()
 	if cur:get(s_config, "global", "enable") == "1" then
@@ -1663,9 +1653,6 @@ end
 function is_auto_endpoint_node(e)
 	if type(e) ~= "table" then return false end
 	local p = (e.protocol or ""):lower()
-	if (e.type == "Hysteria2" or p == "hysteria2") and e.hysteria2_realms == "1" then
-		return true
-	end
 	if e.type == "sing-box" or not e.type or e.type == "" then
 		if p == "warp" and is_singbox_extended() then
 			return (get_singbox_tags() or ""):find("with_wireguard", 1, true) ~= nil
@@ -1731,7 +1718,7 @@ function has_valid_node_endpoint(e)
 		return ob ~= nil
 	end
 	if is_auto_endpoint_node(e) then return true end
-	local port = e.port or e.hysteria_hop or e.hysteria2_hop or e.mieru_port_range
+	local port = e.port or e.hysteria2_hop
 	local addr = trim(e.address or "")
 	if port and tostring(port) ~= "" and addr ~= "" then
 		if is_ip(addr) or datatypes.hostname(addr) then
@@ -1749,10 +1736,6 @@ local function format_singbox_proto_label(e)
 	elseif protocol == "wireguard" then return (e.wireguard_amnezia == "1" and is_singbox_extended()) and "AWG" or "WG"
 	elseif protocol == "warp" then return "WARP"
 	elseif protocol == "masque" then return "MASQUE"
-	elseif protocol == "mieru" then return "Mieru"
-	elseif protocol == "sudoku" then return "Sudoku"
-	elseif protocol == "trusttunnel" then return "TrustTunnel"
-	elseif protocol == "hysteria" then return "HY"
 	elseif protocol == "hysteria2" then return "HY2"
 	elseif protocol == "anytls" then return "AnyTLS"
 	elseif protocol == "ssh" then return "SSH"
@@ -1791,14 +1774,12 @@ function get_valid_nodes()
 					other_nodes[#other_nodes + 1] = e
 				end
 			elseif not (e.protocol and e.protocol:find("^_")) then
-				local is_realm = (e.type == "Hysteria2" or e.protocol == 'hysteria2') and (e.hysteria2_realms == "1") or nil
 				if has_valid_node_endpoint(e) then
 					local address = e.address or ""
 					if e.type == "sing-box" and e.protocol then
 						type_name = type_name .. " " .. format_singbox_proto_label(e)
 					end
 					if address ~= "" and is_ipv6(address) then address = get_ipv6_full(address) end
-					type_name = is_realm and type_name .. " Realm" or type_name
 					e["remark"] = trim("%s：[%s]" % {type_name, e.remarks})
 					e.node_type = "normal"
 					if not e.group or e.group == "" then
@@ -1870,9 +1851,6 @@ function get_node_remarks(n)
 		else
 			if n.type == "sing-box" and n.protocol then
 				type_name = type_name .. " " .. format_singbox_proto_label(n)
-			end
-			if (n.type == "Hysteria2" or n.protocol == 'hysteria2') and n.hysteria2_realms == "1" then
-				type_name = type_name .. " Realm"
 			end
 			remarks = trim("%s：[%s]" % {type_name, n.remarks})
 		end
@@ -3560,10 +3538,51 @@ function migrate_legacy_configs(custom_uci, custom_cfg_name, custom_srv_cfg_name
 			client_changed = true
 			mig_nodes = mig_nodes + 1
 			valid_normal_nodes[sid] = true
+		elseif s.type == "Socks" then
+			cur:set(cfg, sid, "type", "sing-box")
+			cur:set(cfg, sid, "protocol", "socks")
+			for _, fk in ipairs({ "address", "port", "username", "password" }) do
+				if (not s[fk] or s[fk] == "") and s["socks_" .. fk] and s["socks_" .. fk] ~= "" then
+					cur:set(cfg, sid, fk, s["socks_" .. fk])
+				end
+				cur:delete(cfg, sid, "socks_" .. fk)
+			end
+			client_changed = true
+			mig_nodes = mig_nodes + 1
+			valid_normal_nodes[sid] = true
 		else
 			local proto = tostring(s.protocol or "")
 			if proto:sub(1, 1) ~= "_" then
 				valid_normal_nodes[sid] = true
+			end
+		end
+		if s.mux_type == "rmux" then
+			cur:set(cfg, sid, "mux_type", "h2mux")
+			client_changed = true
+		end
+		if s.shadowtls == "1" and s.shadowtls_version ~= "3" then
+			cur:set(cfg, sid, "shadowtls_version", "3")
+			client_changed = true
+		end
+		if s.hysteria2_obfs_type == "gecko" then
+			cur:delete(cfg, sid, "hysteria2_obfs_type")
+			cur:delete(cfg, sid, "hysteria2_obfs_password")
+			client_changed = true
+		end
+		for _, obs_k in ipairs({
+			"alter_id", "global_padding", "authenticated_length",
+			"plugin_enabled", "plugin", "plugin_opts",
+			"tcp_guise", "tcp_guise_http_host", "tcp_guise_http_path",
+			"mkcp_guise", "mkcp_mtu", "mkcp_seed", "mkcp_tti",
+			"mkcp_uplinkCapacity", "mkcp_downlinkCapacity", "mkcp_congestion",
+			"mkcp_readBufferSize", "mkcp_writeBufferSize",
+			"quic_security", "quic_key", "quic_guise",
+			"hysteria2_realms", "hysteria2_realm_url", "hysteria2_realm_stun", "hysteria2_realm_upnp",
+			"hysteria2_obfs_MinPacketSize", "hysteria2_obfs_MaxPacketSize",
+		}) do
+			if s[obs_k] ~= nil then
+				cur:delete(cfg, sid, obs_k)
+				client_changed = true
 			end
 		end
 	end)
@@ -3589,11 +3608,22 @@ function migrate_legacy_configs(custom_uci, custom_cfg_name, custom_srv_cfg_name
 		end
 	end)
 
-	-- 3a. Global legacy chinadns_ng_default_tag 'smart' -> canonical 'none' (prevents HTML <select> falling back to slot #1 'gfw')
+	-- 3a. Global legacy chinadns_ng_default_tag 'smart' -> canonical 'none' & retired custom_list toggle cleanup
 	cur:foreach(cfg, "global", function(gl)
 		local sid = gl[".name"]
-		if sid and gl.chinadns_ng_default_tag == "smart" then
+		if not sid then return end
+		if gl.chinadns_ng_default_tag == "smart" then
 			cur:set(cfg, sid, "chinadns_ng_default_tag", "none")
+			client_changed = true
+		end
+		for _, lk in ipairs({ "use_direct_list", "use_proxy_list", "use_block_list" }) do
+			if gl[lk] == "0" then
+				cur:delete(cfg, sid, lk)
+				client_changed = true
+			end
+		end
+		if cur:get(cfg, sid, "hide_from_luci") ~= nil then
+			cur:delete(cfg, sid, "hide_from_luci")
 			client_changed = true
 		end
 	end)
@@ -3603,6 +3633,32 @@ function migrate_legacy_configs(custom_uci, custom_cfg_name, custom_srv_cfg_name
 		local sid = gf[".name"]
 		if sid and gf.tcp_redir_ports == "22,25,53,80,143,443,465,587,853,873,993,995,5222,8080,8443,9418" then
 			cur:set(cfg, sid, "tcp_redir_ports", "22,25,53,80,143,443,853,873,5222,8080,8443,9418")
+			client_changed = true
+		end
+	end)
+
+	-- 3c. r75/r77 procd, scheduled auto-restart & 2-tier FakeDNS convergence cleanup
+	cur:foreach(cfg, "global_delay", function(gd)
+		local sid = gd[".name"]
+		if not sid then return end
+		for _, dk in ipairs({ "start_daemon", "start_service", "restart_week_mode", "restart_time_mode", "restart_interval_mode" }) do
+			if cur:get(cfg, sid, dk) ~= nil then
+				cur:delete(cfg, sid, dk)
+				client_changed = true
+			end
+		end
+	end)
+	cur:foreach(cfg, "nodes", function(nd)
+		local sid = nd[".name"]
+		if sid and cur:get(cfg, sid, "default_fakedns") ~= nil then
+			cur:delete(cfg, sid, "default_fakedns")
+			client_changed = true
+		end
+	end)
+	cur:foreach(cfg, "simple_shunt_rule", function(sr)
+		local sid = sr[".name"]
+		if sid and cur:get(cfg, sid, "fakedns") ~= nil then
+			cur:delete(cfg, sid, "fakedns")
 			client_changed = true
 		end
 	end)
@@ -4526,7 +4582,6 @@ local PROTO_CANONICAL_ALIAS = {
 	["ssr"] = "ssr",
 	["hy2"] = "hysteria2",
 	["hysteria2"] = "hysteria2",
-	["hysteria"] = "hysteria",
 	["tuic"] = "tuic",
 	["vless"] = "vless",
 	["vmess"] = "vmess",
@@ -4543,11 +4598,8 @@ local PROTO_CANONICAL_ALIAS = {
 	["http"] = "http",
 	["https"] = "http",
 	["ssh"] = "ssh",
-	["mieru"] = "mieru",
 	["masque"] = "masque",
 	["masque-client"] = "masque",
-	["sudoku"] = "sudoku",
-	["snell"] = "snell",
 	["tor"] = "tor",
 }
 
@@ -5102,14 +5154,14 @@ function is_singbox_hot_preloadable(sec)
 	if (sec.type or ""):lower() == "sing-box" then
 		local tr = (sec.transport or ""):lower()
 		local sb_ext = is_singbox_extended()
-		if (tr == "xhttp" or tr == "mkcp" or proto == "snell" or proto == "mieru" or proto == "sudoku" or proto == "trusttunnel" or (sec.mux == "1" and sec.mux_type == "rmux")) and not sb_ext then
+		if tr == "quic" or tr == "mkcp" or tr == "kcp" then
 			return false
 		end
-		if proto == "mieru" and (not sec.port or sec.port == "") and (not sec.mieru_port_range or sec.mieru_port_range == "") then
+		if tr == "xhttp" and not sb_ext then
 			return false
 		end
 		local tags = get_singbox_tags() or ""
-		if (proto == "hysteria" or proto == "hysteria2" or proto == "tuic" or tr == "quic" or (proto == "trusttunnel" and sec.trusttunnel_quic == "1")) and not tags:find("with_quic", 1, true) then
+		if (proto == "hysteria2" or proto == "tuic") and not tags:find("with_quic", 1, true) then
 			return false
 		end
 		if sec.reality == "1" and not tags:find("with_utls", 1, true) then
@@ -5118,29 +5170,9 @@ function is_singbox_hot_preloadable(sec)
 		if proto == "naive" and not tags:find("with_naive_outbound", 1, true) then
 			return false
 		end
-		if proto == "sudoku" and not tags:find("with_sudoku", 1, true) then
-			return false
-		end
-		if proto == "trusttunnel" and not tags:find("with_trusttunnel", 1, true) then
-			return false
-		end
-		if proto == "mieru" and not singbox_has_mieru(tags) then
-			return false
-		end
 		if proto == "ssh" and not singbox_has_ssh(tags) then
 			return false
 		end
-	end
-	return true
-end
-
-function singbox_has_mieru(tags)
-	if not is_singbox_extended() then
-		return false
-	end
-	tags = tags or get_singbox_tags() or ""
-	if tags:find("kwall_slim", 1, true) then
-		return tags:find("with_mieru", 1, true) ~= nil
 	end
 	return true
 end
@@ -5304,21 +5336,10 @@ function is_udp_only_node(sec)
 	if not sec then return false end
 	local ntype = (sec.type or ""):lower()
 	local proto = (sec.protocol or ""):lower()
-	local trans = (sec.transport or sec.stream_security or ""):lower()
-	local net = (sec.net or ""):lower()
-	if ntype == "hysteria2" or ntype == "hysteria" or ntype == "tuic" or ntype == "wireguard" then
+	if ntype == "hysteria2" or ntype == "tuic" or ntype == "wireguard" then
 		return true
 	end
-	if proto == "hysteria2" or proto == "hysteria" or proto == "tuic" or proto == "wireguard" or proto == "warp" or proto == "masque" or proto == "quic" then
-		return true
-	end
-	if proto == "mieru" and (sec.mieru_transport or ""):upper() == "UDP" then
-		return true
-	end
-	if proto == "trusttunnel" and sec.trusttunnel_quic == "1" then
-		return true
-	end
-	if trans == "quic" or net == "quic" or net == "kcp" or trans == "kcp" or net == "mkcp" or trans == "mkcp" then
+	if proto == "hysteria2" or proto == "tuic" or proto == "wireguard" or proto == "warp" or proto == "masque" then
 		return true
 	end
 	return false
@@ -6467,40 +6488,6 @@ function vps_domain_exclude(domain)
 	return false
 end
 
-function parse_realm_uri(uri)
-	uri = trim(uri)
-	if uri == "" then return nil end
-	-- realm[+http]://token@server/realm_id?query
-	local scheme = (uri:match("^realm%+http://") and "realm+http") or (uri:match("^realm://") and "realm")
-	if not scheme then return nil end
-	uri = uri:gsub("^realm%+http://", ""):gsub("^realm://", "")
-	local token, server_url, realm_id, query = uri:match("^([^@]+)@([^/]+)/([^?]*)%??(.*)$")
-	if not token or not server_url or not realm_id then return nil end
-	realm_id = realm_id:gsub("/+$", "")
-	local address, port = server_url:match("^%[([^%]]+)%]:(%d+)$") --ipv6:port
-	if not address then
-		address, port = server_url:match("^([^:]+):(%d+)$") --ipv4[domain]:port
-	end
-	address = address or server_url:match("^%[([^%]]+)%]$") or server_url
-	port = tonumber(port) or (scheme == "realm+http" and 80 or 443)
-	local realm = {
-		scheme = scheme,
-		token = token,
-		server_url = server_url,
-		address = address,
-		port = port,
-		realm_id = realm_id
-	}
-	-- 解析 query 中的 stun=
-	local stun_servers
-	for v in (query or ""):gmatch("[Ss][Tt][Uu][Nn]=([^&]+)") do
-		stun_servers = stun_servers or {}
-		stun_servers[#stun_servers + 1] = v
-	end
-	realm.stun_servers = stun_servers
-	return realm
-end
-
 function get_network_devices()
 	local _sysnet = "/sys/class/net/"
 	-- Map UCI interface names to their device names and vice versa
@@ -7028,7 +7015,7 @@ function build_hot_reload_state(custom_uci)
 			local raw_ips = extract_raw_shunt_ip_literals(r.ip_cidrs)
 			if #raw_ips > 0 then
 				local rt = tostring(r.node or "_default")
-				local eff = (rt == "_default" or rt == "") and shunt_def or rt
+				local eff = (is_shunt and (rt == "_default" or rt == "")) and shunt_def or rt
 				local bucket = (eff == "_direct" and "D") or (eff == "_blackhole" and "B") or "P"
 				local has_src = (r.sources and ((type(r.sources) == "table" and #r.sources > 0) or tostring(r.sources) ~= "")) and "1" or "0"
 				local has_l4 = ((tostring(r.port or "") ~= "") or (tostring(r.protocol or "") ~= "") or (tostring(r.inbound or "") ~= "")) and "1" or "0"
@@ -7145,7 +7132,7 @@ local function hot_clash_req(api_port, secret, method, path, body_tbl)
 		args[#args + 1] = "-d " .. util.shellquote(jsonc.stringify(body_tbl))
 	end
 	local url = "http://127.0.0.1:" .. tostring(api_port) .. path
-	if method == "PUT" or method == "DELETE" or (method == "POST" and not body_tbl) then
+	if method == "PUT" or method == "PATCH" or method == "DELETE" or (method == "POST" and not body_tbl) then
 		local code_s = sys.exec(table.concat(args, " ") .. " -o /dev/null -w '%{http_code}' " .. util.shellquote(url) .. " 2>/dev/null") or ""
 		return nil, tonumber(code_s) or 0
 	end
@@ -7199,6 +7186,7 @@ function can_hot_reload_cursor(custom_uci)
 	local fo_active = (get_cache_var("FAILOVER_ACTIVE") == "1")
 	if cur.mode == "global" then
 		if fo_active then return false end
+		if shunt_rules_map_differ(cur.shunt_rules, snap.shunt_rules) then return false end
 		if cur.global_node ~= snap.global_node then
 			if not map_hot_desired_prefix("global", snap.global_node) or not map_hot_desired_prefix("global", cur.global_node) then
 				return false
@@ -7235,7 +7223,7 @@ local function is_failover_daemon_alive()
 	return (pid:match("^%d+$") ~= nil) and fs.access("/proc/" .. pid)
 end
 
-local function check_fast_core_reload_eligibility(snap, cur)
+local function check_fast_core_reload_eligibility(snap, cur, allow_same_hash)
 	if type(snap) ~= "table" or type(cur) ~= "table" then return false end
 	if cur.global_enabled and cur.global_enabled ~= "1" then return false end
 	if not snap.firewall_hash or snap.firewall_hash == "" then return false end
@@ -7255,7 +7243,7 @@ local function check_fast_core_reload_eligibility(snap, cur)
 		or (cur.global_node ~= snap.global_node)
 		or (cur.shunt_default ~= snap.shunt_default)
 		or shunt_rules_map_differ(cur.shunt_rules, snap.shunt_rules)
-	return has_change
+	return allow_same_hash and true or has_change
 end
 
 function can_fast_core_reload_cursor(custom_uci)
@@ -7296,7 +7284,7 @@ function prepare_fast_core_reload_files(custom_uci, opts)
 		pcall(function() cur_uci:load(c_config) end)
 	end
 	local ok, cur = pcall(build_hot_reload_state, cur_uci)
-	if not ok or not cur or not check_fast_core_reload_eligibility(snap, cur) then
+	if not ok or not cur or not check_fast_core_reload_eligibility(snap, cur, opts.force == true) then
 		return false
 	end
 
@@ -7313,7 +7301,9 @@ function prepare_fast_core_reload_files(custom_uci, opts)
 	end
 	if eff_node == "" then return false end
 
-	local log_on = (tostring(cur_uci:get(c_config, "@global[0]", "log_node") or "1") == "1")
+	local trace_st = (type(read_trace_session) == "function") and read_trace_session() or nil
+	local trace_on = (trace_st and trace_st.active == true)
+	local log_on = trace_on or (tostring(cur_uci:get(c_config, "@global[0]", "log_node") or "1") == "1")
 	args.node = eff_node
 	args.log = log_on and "1" or "0"
 	if log_on then
@@ -7853,7 +7843,7 @@ function audit_node_security(node)
 	local risk = nil
 	if addr ~= "" and not is_private_or_overlay_host(addr) then
 		local has_tls = (tostring(node.tls or "0") == "1") or (tostring(node.reality or "0") == "1")
-			or proto == "hysteria2" or proto == "hysteria" or proto == "tuic" or proto == "naive" or proto == "anytls" or proto == "trusttunnel"
+			or proto == "hysteria2" or proto == "tuic" or proto == "naive" or proto == "anytls"
 		if not has_tls then
 			if proto == "trojan" or proto == "http" or proto == "socks" then
 				risk = "plaintext"
@@ -7876,9 +7866,9 @@ function audit_node_security(node)
 end
 
 local SHARE_URI_SCHEMES = {
-	"vless", "vmess", "trojan", "ss", "ssr", "hy2", "hysteria2", "hysteria",
-	"tuic", "anytls", "mieru", "mierus", "warp", "wireguard", "wg", "masque",
-	"naive%+https", "naive%+quic", "socks5", "socks", "snell", "sudoku", "trusttunnel", "ssh",
+	"vless", "vmess", "trojan", "ss", "ssr", "hy2", "hysteria2",
+	"tuic", "anytls", "warp", "wireguard", "wg", "masque",
+	"naive%+https", "naive%+quic", "socks5", "socks", "ssh",
 	"clash", "sing%-box", "v2rayng", "hiddify", "sub"
 }
 
@@ -8111,7 +8101,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 				elseif not ob.detour and not ob.bind_interface and (ob.server or ob.type == "masque" or ob.type == "warp") then
 					ob.detour = "direct"
 				end
-				if ob.server and not datatypes.hostname(ob.server) and not ob.realm then
+				if ob.server and not datatypes.hostname(ob.server) then
 					ob.domain_resolver = nil
 				end
 				if ob.type == "wireguard" or ob.type == "warp" then
@@ -9255,8 +9245,8 @@ function assess_chain_protocol_compat(front_sec, landing_sec)
 	local l_proto = trim(tostring(landing_sec.protocol or landing_sec.socks_protocol or landing_sec.type or "")):lower()
 	local l_trans = trim(tostring(landing_sec.transport or "")):lower()
 
-	local landing_is_udp_transport = (l_proto == "hysteria2" or l_proto == "hysteria" or l_proto == "tuic"
-		or l_proto == "wireguard" or l_proto == "warp" or l_proto == "masque" or l_trans == "quic")
+	local landing_is_udp_transport = (l_proto == "hysteria2" or l_proto == "tuic"
+		or l_proto == "wireguard" or l_proto == "warp" or l_proto == "masque")
 
 	if f_proto == "http" and landing_is_udp_transport then
 		return {
@@ -9265,7 +9255,7 @@ function assess_chain_protocol_compat(front_sec, landing_sec)
 			message = i18n.translate("Protocol Warning: Front hop uses HTTP proxy (TCP-only) and cannot carry UDP packets required by the landing QUIC/WireGuard protocol."),
 		}
 	end
-	if (l_proto == "hysteria2" or l_proto == "hysteria" or l_proto == "tuic" or l_trans == "quic") and f_proto ~= "_urltest" then
+	if (l_proto == "hysteria2" or l_proto == "tuic") and f_proto ~= "_urltest" then
 		return {
 			level = "info",
 			code = "quic_over_proxy",
@@ -9647,7 +9637,7 @@ function get_node_unlock_sig(nsec)
 		tostring(nsec.type or ""),
 		tostring(nsec.protocol or ""),
 		tostring(nsec.address or ""),
-		tostring(nsec.port or nsec.hysteria2_hop or nsec.hysteria_hop or ""),
+		tostring(nsec.port or nsec.hysteria2_hop or ""),
 		tostring(nsec.chain_proxy or ""),
 		tostring(nsec.preproxy_node or ""),
 		tostring(nsec.to_node or ""),
@@ -9712,9 +9702,75 @@ function stop_trace_session()
 	pcall(fs.remove, TRACE_SESSION_FILE)
 	return {
 		active = false,
-		was_active = cur_st.active and true or false,
+		was_active = (cur_st.active or cur_st.expired) and true or false,
 		prev_level = cur_st.prev_level or tostring(uci_get_c("@global[0]", "loglevel") or "warn"),
 	}
+end
+
+function apply_runtime_core_loglevel(target_level, need_file_open)
+	local lv = trim(tostring(target_level or "warn")):lower()
+	local sb_lv = "warn"
+	if lv == "debug" or lv == "info" or lv == "error" then
+		sb_lv = lv
+	end
+	local clash_lv = (sb_lv == "warn") and "warning" or sb_lv
+	if tostring(uci_get_c("@global[0]", "enabled") or "0") ~= "1" then
+		return { ok = true, mode = "idle", level = sb_lv }
+	end
+
+	local gcfg_path = TMP_PATH .. "/acl/default/global.json"
+	local gcfg = nil
+	local file_already_open = false
+	if fs.access(gcfg_path) then
+		local ok_p, parsed = pcall(jsonc.parse, fs.readfile(gcfg_path) or "")
+		if ok_p and type(parsed) == "table" then
+			gcfg = parsed
+			local lsec = type(parsed.log) == "table" and parsed.log or nil
+			if lsec and lsec.disabled ~= true and type(lsec.output) == "string" and lsec.output ~= "" and lsec.output ~= "/dev/null" then
+				file_already_open = true
+			end
+		end
+	end
+
+	local user_log_off = (tostring(uci_get_c("@global[0]", "log_node") or "1") == "0")
+	local function sync_disk_json_level(new_lv)
+		if type(gcfg) == "table" and type(gcfg.log) == "table" then
+			gcfg.log.level = new_lv
+			local enc = jsonc.stringify(gcfg)
+			if enc and #enc > 2 then
+				fs.writefile(gcfg_path, enc .. "\n")
+			end
+		end
+	end
+
+	if (not need_file_open) or file_already_open then
+		local api_port = get_cache_var("CLASH_API_PORT")
+		if api_port and api_port ~= "" then
+			local secret_f = TMP_PATH .. "/clash_api.secret"
+			local secret = fs.access(secret_f) and trim(fs.readfile(secret_f) or "") or ""
+			local req_lv = (not need_file_open and user_log_off) and "silent" or clash_lv
+			local _, code = hot_clash_req(api_port, secret, "PATCH", "/configs", { ["log-level"] = req_lv })
+			if code ~= 200 and code ~= 204 then
+				if req_lv == "silent" then
+					_, code = hot_clash_req(api_port, secret, "PATCH", "/configs", { ["log-level"] = "error" })
+				elseif req_lv == "warning" then
+					_, code = hot_clash_req(api_port, secret, "PATCH", "/configs", { ["log-level"] = "warn" })
+				end
+			end
+			if code == 200 or code == 204 then
+				sync_disk_json_level((not need_file_open and user_log_off) and "error" or sb_lv)
+				return { ok = true, mode = "clash_api", level = sb_lv }
+			end
+		end
+	end
+
+	if need_file_open then
+		sys.call("(/usr/share/" .. c_config .. "/app.sh fast_core_reload 1 || /etc/init.d/" .. c_config .. " reload) </dev/null >/dev/null 2>&1 &")
+		return { ok = true, mode = "fast_core", level = sb_lv }
+	end
+
+	sync_disk_json_level(user_log_off and "error" or sb_lv)
+	return { ok = true, mode = "staged", level = sb_lv }
 end
 
 function read_speed_cache()
@@ -11210,9 +11266,9 @@ local RESERVED_SINGBOX_TAGS = {
 
 local SERVER_REQUIRED_OUTBOUND_TYPES = {
 	["vless"] = true, ["vmess"] = true, ["trojan"] = true, ["shadowsocks"] = true,
-	["hysteria"] = true, ["hysteria2"] = true, ["tuic"] = true, ["anytls"] = true,
+	["hysteria2"] = true, ["tuic"] = true, ["anytls"] = true,
 	["socks"] = true, ["http"] = true, ["ssh"] = true, ["naive"] = true,
-	["shadowtls"] = true, ["mieru"] = true, ["trusttunnel"] = true,
+	["shadowtls"] = true,
 }
 
 function validate_custom_outbound_schema(parsed)
@@ -11228,9 +11284,6 @@ function validate_custom_outbound_schema(parsed)
 	local tag_reqs = {
 		ssh = "with_ssh",
 		naive = "with_naive_outbound",
-		mieru = "with_mieru",
-		sudoku = "with_sudoku",
-		trusttunnel = "with_trusttunnel",
 		tor = "with_tor",
 		wireguard = "with_wireguard",
 	}

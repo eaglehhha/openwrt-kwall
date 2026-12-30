@@ -6,7 +6,7 @@ local core_label = has_singbox and "Sing-Box" or translate("Node")
 local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r84" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r88" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",
@@ -972,27 +972,34 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			</div>
 
 			<div id="pw_diag_panel" style="display:none;">
-				<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;">
-					<input id="pw_diag_inp" class="cbi-input-text" style="flex:1 1 280px;max-width:560px;margin:0 !important;" type="text" placeholder="<%:Enter domain, URL, or IP (e.g. chatgpt.com / netflix.com / bilibili.com)%>" onkeydown="if(event.key==='Enter'){event.preventDefault();pwRunDiag();}" />
-					<input class="btn cbi-button cbi-button-apply" type="button" id="pw_diag_btn" style="margin:0 !important;" onclick="pwRunDiag()" value="<%:Diagnose Now%>" />
-				</div>
-				<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;">
-					<span style="opacity:0.72;"><%:Quick targets%>:</span>
-					<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('chatgpt.com');return false;">chatgpt.com</a>
-					<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('claude.ai');return false;">claude.ai</a>
-					<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('netflix.com');return false;">netflix.com</a>
-					<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.google.com');return false;">google.com</a>
-					<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.bilibili.com');return false;">bilibili.com</a>
-				</div>
-				<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 14px;padding-top:12px;border-top:1px dashed var(--pw-sub-border,rgba(127,127,127,0.22));">
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_selfcheck_btn" style="margin:0 !important;" onclick="pwRunUnifiedHealthCheck()">⚡ <%:One-Click Full Health Check%></button>
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_nat_chk_btn" style="margin:0 !important;" onclick="pwRunNatSelfCheck()">🎮 <%:NAT / FullCone Check%></button>
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_leak_shield_btn" style="margin:0 !important;" onclick="pwRunLeakShieldTest(this)">🛡 <%:Privacy Leak Shield%></button>
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_entry_trace_btn" style="margin:0 !important;" onclick="pwRunEntryRouteTrace('entry', this)">🛣 <%:Entry Route Trace%></button>
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_wan_check_btn" style="margin:0 !important;" onclick="pwRunUnderlayWanCheck(this)">🌐 <%:WAN Censorship Check%></button>
-					<button class="btn cbi-button cbi-button-action" type="button" id="pw_google_area_btn" style="margin:0 !important;" onclick="pwRunGoogleAreaCheck(this)">🌍 <%:Google Area Check%></button>
-					<button class="btn cbi-button cbi-button-neutral" type="button" id="pw_pcap_tool_btn" style="margin:0 !important;" onclick="pwOpenPacketCapturePanel()">🦈 <%:Packet Capture%></button>
-					<button class="btn cbi-button cbi-button-neutral" type="button" id="pw_diag_maint_btn" style="margin:0 !important;" onclick="pwOpenDiagMaintMenu(this, event)">🛠 <%:Maintenance Tools%> ▾</button>
+				<div style="padding:12px 14px;border-radius:9px;border:1px solid var(--pw-sub-border,rgba(127,127,127,0.24));background:var(--pw-sub-surface,rgba(127,127,127,0.04));margin-bottom:12px;">
+					<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin-bottom:10px;">
+						<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+							<span style="font-weight:700;font-size:13.5px;">🧭 <%:Domain & Link Diagnostics%></span>
+							<span id="pw_diag_mode_seg" class="pw-hot-seg">
+								<button type="button" class="pw-bare-btn is-on" id="pw_dmode_domain" onclick="pwSwitchDiagUnifiedMode('domain')"><%:Domain Shunt%></button>
+								<button type="button" class="pw-bare-btn" id="pw_dmode_matrix" onclick="pwSwitchDiagUnifiedMode('matrix')"><%:Multi-Target Route Matrix%></button>
+								<button type="button" class="pw-bare-btn" id="pw_dmode_trace" onclick="pwSwitchDiagUnifiedMode('trace')"><%:Entry Route Trace%></button>
+							</span>
+						</div>
+						<div style="display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;">
+							<button class="btn cbi-button cbi-button-action" type="button" id="pw_selfcheck_btn" style="margin:0 !important;" onclick="pwSwitchDiagUnifiedMode('health')">⚡ <%:Full-Link Self-Check%></button>
+							<button class="btn cbi-button cbi-button-neutral" type="button" id="pw_diag_special_btn" style="margin:0 !important;" onclick="pwOpenDiagSpecialMenu(this, event)">🔬 <%:Specialized Probes%> ▾</button>
+							<button class="btn cbi-button cbi-button-neutral" type="button" id="pw_diag_maint_btn" style="margin:0 !important;" onclick="pwOpenDiagMaintMenu(this, event)">🛠 <%:Maintenance & Export%> ▾</button>
+						</div>
+					</div>
+					<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px;">
+						<input id="pw_diag_inp" class="cbi-input-text" style="flex:1 1 280px;max-width:560px;margin:0 !important;" type="text" placeholder="<%:Enter domain or IP to diagnose / trace (leave blank in Entry Trace mode to trace active first-hop entry)%>" onkeydown="if(event.key==='Enter'){event.preventDefault();pwRunUnifiedPrimaryAction();}" />
+						<input class="btn cbi-button cbi-button-apply" type="button" id="pw_diag_btn" style="margin:0 !important;" onclick="pwRunUnifiedPrimaryAction()" value="<%:Diagnose Now%>" />
+					</div>
+					<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;">
+						<span style="opacity:0.72;"><%:Quick targets%>:</span>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('chatgpt.com');return false;">chatgpt.com</a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('claude.ai');return false;">claude.ai</a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('netflix.com');return false;">netflix.com</a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.google.com');return false;">google.com</a>
+						<a href="#" class="pw-pill pw-pill-slate" onclick="pwQuickDiag('www.bilibili.com');return false;">bilibili.com</a>
+					</div>
 				</div>
 				<div id="pw_diag_result" style="display:none;"></div>
 			</div>
@@ -1716,7 +1723,7 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			.then(function(res) {
 				if (res && res.ok) {
 					window.pwSyncTraceSessionBanner(res.trace_session);
-					if (window.pwToast) window.pwToast("⏺ <%:10-minute Debug capture started; core reloading smoothly...%>", "ok");
+					if (window.pwToast) window.pwToast("⏺ <%:10-minute Debug capture started via Clash API (zero connection drop).%>", "ok");
 					if (pwCurLogType !== "node" && pwCurLogType !== "main") {
 						pwSwitchLogTab("node");
 					} else {
@@ -2142,8 +2149,9 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 		}
 	};
 
-	window.pwRunEntryRouteTrace = function(modeOrTarget, btn) {
-		var box = document.getElementById("pw_diag_result");
+	window.pwRunEntryRouteTrace = function(modeOrTarget, btn, targetSubBoxId) {
+		if (!targetSubBoxId && typeof window.pwSyncDiagModeUI === "function") window.pwSyncDiagModeUI("trace");
+		var box = document.getElementById(targetSubBoxId || "pw_diag_result");
 		if (!box) return;
 		var targetArg = String(modeOrTarget || "entry").trim();
 		if (targetArg === "input") {
@@ -3636,6 +3644,69 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 		}
 	};
 
+	var pwDiagUnifiedMode = "domain";
+
+	window.pwSyncDiagModeUI = function(mode) {
+		pwDiagUnifiedMode = mode || "domain";
+		["domain", "matrix", "trace"].forEach(function(k) {
+			var el = document.getElementById("pw_dmode_" + k);
+			if (el) el.classList.toggle("is-on", k === pwDiagUnifiedMode);
+		});
+		var btn = document.getElementById("pw_diag_btn");
+		if (btn) {
+			if (pwDiagUnifiedMode === "trace") btn.value = "<%:Trace Route%>";
+			else if (pwDiagUnifiedMode === "matrix") btn.value = "<%:Run Route Matrix%>";
+			else btn.value = "<%:Diagnose Now%>";
+		}
+	};
+
+	window.pwSwitchDiagUnifiedMode = function(mode) {
+		if (mode === "health") {
+			window.pwSyncDiagModeUI("matrix");
+			window.pwRunUnifiedHealthCheck();
+			return;
+		}
+		window.pwSyncDiagModeUI(mode);
+		if (mode === "matrix") {
+			window.pwRunMatrixSelfCheck();
+		} else if (mode === "trace") {
+			var q = (document.getElementById("pw_diag_inp")?.value || "").trim();
+			window.pwRunEntryRouteTrace(q ? "input" : "entry", document.getElementById("pw_diag_btn"));
+		} else {
+			var qd = (document.getElementById("pw_diag_inp")?.value || "").trim();
+			if (qd) pwRunDiag();
+		}
+	};
+
+	window.pwRunUnifiedPrimaryAction = function() {
+		if (pwDiagUnifiedMode === "trace") {
+			var q = (document.getElementById("pw_diag_inp")?.value || "").trim();
+			window.pwRunEntryRouteTrace(q ? "input" : "entry", document.getElementById("pw_diag_btn"));
+		} else if (pwDiagUnifiedMode === "matrix") {
+			var qm = (document.getElementById("pw_diag_inp")?.value || "").trim();
+			if (qm) {
+				window.pwSyncDiagModeUI("domain");
+				pwRunDiag();
+			} else {
+				window.pwRunMatrixSelfCheck();
+			}
+		} else {
+			pwRunDiag();
+		}
+	};
+
+	window.pwOpenDiagSpecialMenu = function(btn, ev) {
+		if (!btn || typeof window.pwOpenFloatingMenu !== "function") return;
+		window.pwOpenFloatingMenu(btn, "pw_diag_special_menu", [
+			{ icon: "🛡", label: "<%:DNS / IPv6 / WebRTC Leak Test%>", onClick: function() { pwRunLeakShieldTest(); } },
+			{ icon: "🌐", label: "<%:ISP WAN & MTU Check%>", onClick: function() { pwRunUnderlayWanCheck(btn); } },
+			{ icon: "🎮", label: "<%:FullCone / NAT Type Check%>", onClick: function() { pwRunNatSelfCheck(); } },
+			{ icon: "🔍", label: "<%:Google Region / CN-Redirect Check%>", onClick: function() { pwRunGoogleAreaCheck(btn); } },
+			{ divider: true },
+			{ icon: "📡", label: "<%:Packet Capture (SSHDump / PCAP)%>", onClick: function() { pwOpenPacketCapturePanel(); } }
+		], ev);
+	};
+
 	window.pwOpenDiagMaintMenu = function(btn, ev) {
 		if (!btn || typeof window.pwOpenFloatingMenu !== "function") return;
 		window.pwOpenFloatingMenu(btn, "pw_diag_maint_menu", [
@@ -3648,7 +3719,15 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 
 	function pwQuickDiag(host) {
 		var inp = document.getElementById("pw_diag_inp");
-		if (inp) { inp.value = host; pwRunDiag(); }
+		if (inp) {
+			inp.value = host;
+			if (pwDiagUnifiedMode === "trace") {
+				window.pwRunEntryRouteTrace("input", document.getElementById("pw_diag_btn"));
+			} else {
+				window.pwSyncDiagModeUI("domain");
+				pwRunDiag();
+			}
+		}
 	}
 
 	window.pwFixDnsmasqHealth = function(btn) {
@@ -3799,7 +3878,8 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 						+ '<button type="button" class="btn cbi-button cbi-button-apply" style="margin:0 !important;" data-diag-dom="1" data-kind="domain" data-val="' + pwEsc(initV) + '" data-mode="suffix" data-pol="proxy" onclick="pwExecQuickPinEl(this, true)">→ <%:Pin Proxy%></button>'
 						+ '<button type="button" class="btn cbi-button cbi-button-remove" style="margin:0 !important;" data-diag-dom="1" data-kind="domain" data-val="' + pwEsc(initV) + '" data-mode="suffix" data-pol="block" onclick="pwExecQuickPinEl(this, true)">🚫 <%:Pin Block%></button>'
 						+ adjChSel
-						+ '</div></div>';
+						+ '<button type="button" class="btn cbi-button cbi-button-action" style="margin:0 !important;" onclick="pwRunEntryRouteTrace(\'entry\', this, \'pw_diag_inline_trace_box\')">🛣 <%:Entry Route Trace%></button>'
+						+ '</div></div><div id="pw_diag_inline_trace_box" style="display:none;margin-top:10px;"></div>';
 				})();
 			if (res.live_trace) {
 				var lt = res.live_trace;
@@ -4862,10 +4942,12 @@ local fo_on = (api.uci_get_c("@global[0]", "failover_enable") == "1")
 			}
 			if (pwCurLogType === "diag") {
 				if (qAutorun === "matrix") {
+					window.pwSyncDiagModeUI("matrix");
 					window.pwRunMatrixSelfCheck();
 				} else if (qAutorun === "google_area") {
 					setTimeout(function() { window.pwRunGoogleAreaCheck(); }, 180);
 				} else if (qAutorun === "entry_trace") {
+					window.pwSyncDiagModeUI("trace");
 					setTimeout(function() { window.pwRunEntryRouteTrace("entry"); }, 120);
 				} else if (qTarget) {
 					pwQuickDiag(qTarget);
