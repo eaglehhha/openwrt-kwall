@@ -7,7 +7,7 @@
 * **`luci-app-kwall`**：按需懒加载 LuCI 控制面板、现代协议订阅与配置转换引擎、四级零断流自适应热生效管线、`fw4 / nftables` 原子透明转发脚本与原生 `procd` 守护启动器。
 * **`sing-box-extended`**：针对路由器闪存与内存深度裁剪的 `shtorm-7/sing-box-extended` 核心软件包，内置 `kwall_slim` 编译标签精简补丁与前端能力双向感知机制。
 
-> **项目渊源与独立维护声明**：本项目基于 [Openwrt-Passwall/openwrt-passwall](https://github.com/Openwrt-Passwall/openwrt-passwall)（`GPL-3.0`）与 [shtorm-7/sing-box-extended](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Fshtorm-7%2Fsing-box-extended)（`GPL-3.0-or-later`）深度重构与二次开发，由 **kiddin9（Kwrt / [openwrt.ai](https://www.google.com/search?q=https%3A%2F%2Fopenwrt.ai%2F)）** 独立维护，与上游项目无隶属关系；相关问题与建议请在本仓库或 Kwrt 社区反馈。
+> **项目渊源与独立维护声明**：本项目基于 [Openwrt-Passwall/openwrt-passwall](https://github.com/Openwrt-Passwall/openwrt-passwall)（`GPL-3.0`）与 [shtorm-7/sing-box-extended](https://github.com/shtorm-7/sing-box-extended)（`GPL-3.0-or-later`）深度重构与二次开发，由 **kiddin9（Kwrt / [openwrt.ai](https://openwrt.ai/)）** 独立维护，与上游项目无隶属关系；相关问题与建议请在本仓库或 Kwrt 社区反馈。
 
 ## 一、 100% 独立命名空间与零冲突隔离
 
@@ -31,7 +31,7 @@ KWall 从软件包层到 Linux 内核网络栈均采用 **100% 独立命名空�
 
 ### 2. OpenWrt 原生 `procd` 进程监管与无打扰自愈生命周期
 
-* **原生 `USE_PROCD=1` 守护监管**：彻底废除传统 Shell 轮询看门狗（`monitor.sh` / `start_daemon`）与定时强制重启任务，全面接入 OpenWrt 标准 `procd` 进程监管（`procd_exec.sh` 原位 `exec` 托管真实核心 PID、`respawn 3600 2 5` 自动拉起、`oom_score_adj -500` 护航与配置文件变更监听）。当 TUN 模式下核心意外崩溃被 `procd` 重拉时，启动器自动完成 `kwl-tun` 与 `table 106` 策略路由热恢复。
+* **原生 `USE_PROCD=1` 守护监管与 `KW-SAFE-001` 熔断拆墙**：彻底废除传统 Shell 轮询看门狗（`monitor.sh` / `start_daemon`）与定时强制重启任务，全面接入 OpenWrt 标准 `procd` 进程监管（`procd_exec.sh` 原位 `exec` 托管真实核心 PID、`respawn 3600 2 5` 秒级重拉、`oom_score_adj -500` 护航与内联域名表摘要的文件变更监听）。TUN 模式下核心异常重拉自动热恢复 `kwl-tun` 与 `table 106` 路由；若核心因损坏配置或极端故障连续崩溃耗尽 `procd` 重拉上限，系统自动触发 `KW-SAFE-001` 卸载 `nftables` 透明劫持并恢复系统直连 DNS，杜绝“有墙无核”全屋断网。
 * **小内存硬路由自适应 `GOMEMLIMIT`**：仅对物理内存 `<= 512MB` 的硬路由按约 `45%` 物理内存动态注入 `96–240 MiB` Go 运行时软内存上限以规避突发连接触发 OOM；`> 512MB` 机型与软路由保持完全无限制，零 GC 吞吐损耗。
 * **断电恢复静默归档**：通过 `shutdown()` 正常关机哨兵与 `/var/run` 单次启动标记精准区分“用户主动重启”与“意外断电/内核崩溃恢复”，异常断电自动恢复后静默归档至「事件账本」，不在日常首页反复弹窗打扰。
 
@@ -159,10 +159,10 @@ echo "src-git kwall https://github.com/kiddin9/openwrt-kwall.git;main" >> feeds.
 
 ## 八、 开源许可与版权声明
 
-本项目基于 [GNU General Public License v3.0 (GPL-3.0)](https://www.google.com/search?q=LICENSE) 开源发布：
+本项目基于 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 开源发布：
 
 * Original work Copyright (C) 2018-2020 L-WRT Team
 * Original work Copyright (C) 2021-2025 xiaorouji
 * Original work Copyright (C) 2026 Openwrt-Passwall Organization
 * Sing-box-extended upstream Copyright (C) SagerNet / shtorm-7
-* Modified & independent derivative work Copyright (C) 2026 kiddin9 ([openwrt.ai](https://www.google.com/search?q=https%3A%2F%2Fopenwrt.ai%2F))
+* Modified & independent derivative work Copyright (C) 2026 kiddin9 ([openwrt.ai](https://openwrt.ai/))

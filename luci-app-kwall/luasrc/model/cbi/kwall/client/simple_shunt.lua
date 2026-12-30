@@ -112,6 +112,14 @@ local function sync_global_dns_for_shunt(map_obj)
 end
 
 function m.on_before_save(self)
+	if http.formvalue("pw_pin_lists_dirty") == "1" then
+		local raw_cl = http.formvalue("pw_pin_lists_payload") or ""
+		local parsed_cl = (raw_cl ~= "") and api.jsonc.parse(raw_cl) or nil
+		if type(parsed_cl) == "table" and simple_util.apply_pin_lists_to_uci then
+			parsed_cl.allow_skip_invalid = true
+			simple_util.apply_pin_lists_to_uci(self.uci, parsed_cl)
+		end
+	end
 	if self:get(current_node_id, "protocol") ~= "_shunt" then
 		self:set(current_node_id, "protocol", "_shunt")
 	end
@@ -459,12 +467,17 @@ o_banner.cfgvalue = function()
 		end
 	end
 
-	local drawer_btns = string.format(
-		[[<button class="btn cbi-button cbi-button-add" type="button" onclick="window.pwOpenShuntDrawer && window.pwOpenShuntDrawer('__new__', false)">+ %s</button>]],
+	local cl_btn = is_global_this
+		and string.format(
+			[[<button class="btn cbi-button cbi-button-neutral" type="button" onclick="window.pwToggleCustomListsPanel && window.pwToggleCustomListsPanel()">📝 %s</button> ]],
+			xml.pcdata(translate("Quick Custom Lists")))
+		or ""
+	local drawer_btns = cl_btn .. string.format(
+		[[<button class="btn cbi-button cbi-button-add" type="button" onclick="if(window.pwToggleSnShuntFold)window.pwToggleSnShuntFold(true);window.pwOpenShuntDrawer && window.pwOpenShuntDrawer('__new__', false)">+ %s</button>]],
 		xml.pcdata(translate("Quick New Rule")))
 
 	local urltest_btn = string.format(
-		[[<button class="btn cbi-button cbi-button-edit" type="button" onclick="window.pwUrlTestShuntNode && window.pwUrlTestShuntNode(this)" title="%s">⚡ %s</button>]],
+		[[<button class="btn cbi-button cbi-button-edit" type="button" onclick="if(window.pwToggleSnShuntFold)window.pwToggleSnShuntFold(true);window.pwUrlTestShuntNode && window.pwUrlTestShuntNode(this)" title="%s">⚡ %s</button>]],
 		xml.pcdata(translate("2-Stage Funnel Check: Batch RealPing first, then 32KB silent stall check on top fastest survivors")),
 		xml.pcdata(translate("URL Test")))
 	act_html = drawer_btns .. " " .. urltest_btn .. (act_html ~= "" and (" " .. act_html) or "")
@@ -484,7 +497,17 @@ o_banner.cfgvalue = function()
 	local st2_sub = is_hybrid
 		and translate("Hybrid Mode (Custom Lists Active)")
 		or string.format(translate("Core Native (%d entries active)"), cl_total)
-	local st3_sub = string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules)
+	local cl_ed = simple_util.inspect_pin_lists_editor and simple_util.inspect_pin_lists_editor(m.uci) or nil
+	local st3_title = is_global_this
+		and translate("Custom & Scenario Shunt Rules")
+		or translate("Custom Direct / Proxy / Block Lists")
+	local st3_sub = is_global_this
+		and string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules)
+		or (cl_ed and string.format(translate("Direct %d · Proxy %d · Block %d (Active)"),
+			(cl_ed.direct.total + cl_ed.direct.inherited_count),
+			(cl_ed.proxy.total + cl_ed.proxy.inherited_count),
+			(cl_ed.block.total + cl_ed.block.inherited_count))
+			or string.format(translate("%d / %d channels · Top-down match"), enabled_rules, total_rules))
 	local st4_sub
 	if is_rh then
 		st4_sub = translate("Overseas Direct · Final") .. " → " .. (def_label ~= "" and def_label or translate("Default"))
@@ -922,6 +945,11 @@ o_banner.cfgvalue = function()
 				}
 			};
 			window.pwScrollToShuntTable = function() {
+				var fold = document.getElementById("pw_sn_shunt_fold_wrap");
+				if (fold && window.pwFocusCustomListsPanel) {
+					window.pwFocusCustomListsPanel();
+					return;
+				}
 				var tbl = document.getElementById("cbi-kwall-simple_shunt_rule");
 				if (tbl) tbl.scrollIntoView({ behavior: "smooth", block: "start" });
 			};
@@ -1079,6 +1107,7 @@ o_banner.cfgvalue = function()
 						}
 						var fastTag = (res.reload_mode === "fast_core" || res.reload_mode === "hot_switch" || res.reload_mode === "hot_kernel") ? (" · ⚡ " + %s) : "";
 						if (window.pwToast) window.pwToast("✓ " + (res.summary || targetVal) + fastTag, "ok");
+						if (window.pwReloadCustomListsFromServer) window.pwReloadCustomListsFromServer();
 						window.pwRunShuntTry();
 					});
 			};
@@ -1099,10 +1128,12 @@ o_banner.cfgvalue = function()
 							try { L.ui.changes.setIndicator(res.uci_changes_count); } catch (e) {}
 						}
 						if (window.pwToast) window.pwToast("↩ " + (res.message || "Undone"), "ok");
+						if (window.pwReloadCustomListsFromServer) window.pwReloadCustomListsFromServer();
 						window.pwRunShuntTry();
 					});
 			};
 			window.pwScrollToDefaultOutbound = function() {
+				if (window.pwToggleSnShuntFold) window.pwToggleSnShuntFold(true);
 				var el = document.getElementById("cbi-kwall-%s-default_node") || document.querySelector('[id$="default_node.main"]');
 				if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
 			};
@@ -1201,7 +1232,7 @@ o_banner.cfgvalue = function()
 	core_badge, out_badge, rule_badge,
 	desc_txt, act_html,
 	api.url("devices"), xml.pcdata(translate("Device Access Control")), xml.pcdata(st1_sub),
-	xml.pcdata(translate("Custom & Scenario Shunt Rules")), xml.pcdata(st3_sub),
+	xml.pcdata(st3_title), xml.pcdata(st3_sub),
 	xml.pcdata(st4_sub), xml.pcdata(translate("Domestic Direct & Final Fallback")), xml.pcdata(st4_sub),
 	xml.pcdata(translate("Try a Domain / IP")),
 	try_dev_opts_html,
