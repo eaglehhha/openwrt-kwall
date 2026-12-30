@@ -223,8 +223,8 @@ restart() {
 	local update_status=1
 	for i in $(seq 1 300); do
 		if all_disabled; then
-			KWALL_LOCK_HELD=1 KWALL_STOP_ACTION="$action" rc_procd stop_service
 			procd_kill "$CONFIG" "" 2>/dev/null || true
+			KWALL_LOCK_HELD=1 KWALL_STOP_ACTION="$action" stop_service
 			unset_lock
 			return 0
 		fi
@@ -252,8 +252,8 @@ restart() {
 		return 0
 	fi
 	trap '[ -x "${APP_PATH}/nftables.sh" ] && "${APP_PATH}/nftables.sh" reload_guard_off >/dev/null 2>&1 || true' INT TERM
-	KWALL_LOCK_HELD=1 KWALL_RESTART=1 KWALL_STOP_ACTION="$action" rc_procd stop_service
 	procd_kill "$CONFIG" "" 2>/dev/null || true
+	KWALL_LOCK_HELD=1 KWALL_RESTART=1 KWALL_STOP_ACTION="$action" stop_service
 	KWALL_LOCK_HELD=1 KWALL_START_ACTION="$action" rc_procd start_service
 	KWALL_LOCK_HELD=1 service_started
 	local _start_rc=$?

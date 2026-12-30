@@ -1367,6 +1367,17 @@ housekeep_ram_logs() {
 				;;
 		esac
 	fi
+	if [ -f "${TMP_PATH}/procd_sb_respawn.state" ] && is_global_core_alive; then
+		local _rs_ts=0 _rs_cnt=0 _rs_now=$(date +%s 2>/dev/null || echo 0)
+		read -r _rs_ts _rs_cnt < "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null || true
+		case "$_rs_ts:$_rs_now" in
+			[0-9]*:[0-9]*)
+				if [ "$_rs_now" -gt 0 ] && [ "$_rs_ts" -gt 0 ] && [ $((_rs_now - _rs_ts)) -gt 120 ] 2>/dev/null; then
+					rm -f "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null || true
+				fi
+				;;
+		esac
+	fi
 	check_emergency_fallback
 }
 
@@ -2014,6 +2025,43 @@ wait_core_ready() {
 }
 
 
+save_nft_runtime_env() {
+	[ -d "$TMP_PATH" ] || mkdir -p "$TMP_PATH" 2>/dev/null || return 0
+	local STAGE_BOOT_ARG="${1:-}"
+	local STAGE_TL_T0="${2:-0}"
+	local STAGE_TL_ENV="${3:-0}"
+	local _env_f="${TMP_PATH}/nft_runtime.env"
+	local _tmp_f="${_env_f}.tmp.$$"
+	local _k _v
+	{
+		for _k in \
+			STAGE_BOOT_ARG STAGE_TL_T0 STAGE_TL_ENV \
+			ENABLED SOCKS_ENABLED ENABLED_DEFAULT_ACL NFT_READY \
+			NODE REDIR_PORT TCP_PROXY_WAY PROXY_ENGINE \
+			PROXY_IPV6 IPV6_LEAK_GUARD WEBRTC_LEAK_GUARD \
+			CLIENT_PROXY LOCALHOST_PROXY \
+			TCP_PROXY_MODE UDP_PROXY_MODE \
+			LOCALHOST_TCP_PROXY_MODE LOCALHOST_UDP_PROXY_MODE \
+			TCP_REDIR_PORTS UDP_REDIR_PORTS \
+			TCP_NO_REDIR_PORTS UDP_NO_REDIR_PORTS \
+			UDP_PROXY_DROP_PORTS GLOBAL_CORE_DROP_PORTS \
+			USE_DIRECT_LIST USE_PROXY_LIST USE_BLOCK_LIST USE_GFW_LIST CHN_LIST \
+			SIMPLE_TRAFFIC_TAKEOVER SIMPLE_DNS_PASSTHROUGH SIMPLE_KERNEL_BYPASS \
+			USE_FAKEDNS REMOTE_FAKEDNS GLOBAL_SHUNT_NODE_FAKEDNS REALIP_DNS_PORT \
+			DNS_MODE DNS_REDIRECT DNS_REDIRECT_PORT \
+			DNS_COOP_ENABLE DNS_COOP_PORT \
+			TCP_PROXY_DNS UDP_PROXY_DNS \
+			REMOTE_DNS LOCAL_DNS DIRECT_DNS DEFAULT_DNS IPT_APPEND_DNS \
+			ISP_DNS ISP_DNS6 \
+			GLOBAL_DNSMASQ_PORT GLOBAL_DNSMASQ_CONF GLOBAL_DNSMASQ_CONF_PATH \
+			MODE_OVERRIDE_ACTIVE FILTER_PROXY_IPV6
+		do
+			eval "_v=\"\${${_k}-}\""
+			printf '%s=%s\n' "$_k" "$(shell_quote "$_v")"
+		done
+	} > "$_tmp_f" 2>/dev/null && mv -f "$_tmp_f" "$_env_f" 2>/dev/null || rm -f "$_tmp_f" 2>/dev/null
+}
+
 start() {
 	local _tl_t0="$(kwl_mono_ms)" _tl_env=0 _tl_core=0 _tl_nft=0
 	rm -f "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
@@ -2077,96 +2125,23 @@ start() {
 		}
 	}
 	start_default_socks
+	save_nft_runtime_env "$1" "$_tl_t0" "$_tl_env"
 	if [ "${KWALL_PROCD_STAGE:-0}" = "1" ]; then
-		set_cache_var "STAGE_NFT_READY" "$NFT_READY"
-		set_cache_var "STAGE_TL_T0" "$_tl_t0"
-		set_cache_var "STAGE_TL_ENV" "$_tl_env"
-		set_cache_var "STAGE_BOOT_ARG" "$1"
-		set_cache_var "STAGE_PROXY_IPV6" "${PROXY_IPV6:-0}"
-		set_cache_var "STAGE_IPV6_LEAK_GUARD" "${IPV6_LEAK_GUARD:-0}"
 		return 0
 	fi
-	if [ "$ENABLED_DEFAULT_ACL" = 1 ]; then
-		if ! wait_core_ready; then
-			echolog "核心监听端口或虚拟网卡就绪探测超时/异常退出，已自动解除重载防漏护盾并执行安全回滚。"
-			lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.core_ready_timeout', 'error', 'sing-box', '核心监听端口或 TUN 网卡未能在预期时间内就绪，已自动解除重载防漏护盾并回滚清理，避免设备断网。', true)" >/dev/null 2>&1
-			KWALL_RESTART="" KWALL_FORCE_CLEAR_GUARD=1 stop
-			return 1
-		fi
-	fi
-	_tl_core="$(kwl_mono_ms)"
-	if [ "$NFT_READY" = "1" ]; then
-		( . "$APP_PATH/nftables.sh"; nft_start )
-	fi
-	if [ -f "/var/run/${CONFIG}_reload_guard.state" ] && [ -f "$APP_PATH/nftables.sh" ]; then
-		( . "$APP_PATH/nftables.sh"; nft_clear_reload_guard )
-	fi
-	_tl_nft="$(kwl_mono_ms)"
-	set_cache_var "NFT_READY" "$NFT_READY"
-	has_explicit_sysctl_one() {
-		local key="$1"
-		grep -Eh "^[[:space:]]*${key}[[:space:]]*=[[:space:]]*1([[:space:]]*(#.*)?)?$" /etc/sysctl.conf /etc/sysctl.d/*.conf 2>/dev/null | grep -q .
-	}
-	if [ "$ENABLED_DEFAULT_ACL" = 1 ]; then
-		local _br_bak_file="/var/run/${CONFIG}_bridge_nf.bak"
-		if [ ! -f "$_br_bak_file" ]; then
-			bridge_nf_ipt=$(sysctl -e -n net.bridge.bridge-nf-call-iptables 2>/dev/null)
-			bridge_nf_ip6t=$(sysctl -e -n net.bridge.bridge-nf-call-ip6tables 2>/dev/null)
-			{
-				[ -n "$bridge_nf_ipt" ] && echo "bak_bridge_nf_ipt=${bridge_nf_ipt}"
-				[ -n "$bridge_nf_ip6t" ] && echo "bak_bridge_nf_ip6t=${bridge_nf_ip6t}"
-			} > "$_br_bak_file" 2>/dev/null
-		fi
-		if ! has_explicit_sysctl_one "net.bridge.bridge-nf-call-iptables"; then
-			sysctl -w net.bridge.bridge-nf-call-iptables=0 >/dev/null 2>&1
-		fi
-		if { [ "$PROXY_IPV6" = "1" ] || [ "${IPV6_LEAK_GUARD:-0}" = "1" ]; } && ! has_explicit_sysctl_one "net.bridge.bridge-nf-call-ip6tables"; then
-			sysctl -w net.bridge.bridge-nf-call-ip6tables=0 >/dev/null 2>&1
-		fi
-	fi
-
-	start_crontab "$1"
-	kwall_config_guard_backup
-	local _tl_end="$(kwl_mono_ms)"
-	if [ "$_tl_t0" -gt 0 ] 2>/dev/null && [ "$_tl_end" -ge "$_tl_t0" ] 2>/dev/null; then
-		echolog "⏱ [启动时间线] 总耗时 $((_tl_end - _tl_t0))ms (环境预检 $((_tl_env - _tl_t0))ms · 核心与DNS $((_tl_core - _tl_env))ms · 防火墙规则 $((_tl_nft - _tl_core))ms · 收尾守护 $((_tl_end - _tl_nft))ms)"
-	fi
-	if [ ! -f "/var/run/${CONFIG}_boot_checked" ]; then
-		mkdir -p /var/run 2>/dev/null
-		: > "/var/run/${CONFIG}_boot_checked"
-		if [ "$1" = "boot" ] && [ -f "/etc/kwall/.run_sentinel" ]; then
-			local _boot_up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 9999)
-			if [ "${_boot_up:-9999}" -lt 600 ] 2>/dev/null; then
-				lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.unclean_exit', 'warn', 'system', '检测到路由器上次在服务运行期间发生非正常重启（断电、复位或内核 OOM），本次开机已自动恢复代理管线。', true)" >/dev/null 2>&1
-			fi
-		fi
-	fi
-	if [ "$ENABLED_DEFAULT_ACL" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; then
-		if [ ! -f "/etc/kwall/.run_sentinel" ]; then
-			mkdir -p /etc/kwall 2>/dev/null
-			: > /etc/kwall/.run_sentinel 2>/dev/null
-		fi
-	fi
-	lua -e "local api = require 'luci.kwall.api'; pcall(api.save_hot_reload_snapshot, 'full_reload')" >/dev/null 2>&1
-	echolog "运行完成！\n"
-
-	if [ "$1" = "boot" ] && { [ "$ENABLED" = "1" ] || [ "$SOCKS_ENABLED" = "1" ]; }; then
-		boot_catchup_all </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
-	fi
-	return 0
+	finalize_start "$1"
+	return $?
 }
 
 finalize_start() {
 	eval_cache_var
-	ENABLED=$(config_n_get @global[0] enabled 0)
-	SOCKS_ENABLED=$(config_n_get @global[0] socks_enabled 0)
-	local _boot_arg="${1:-$(get_cache_var "STAGE_BOOT_ARG")}"
-	local _tl_t0="$(get_cache_var "STAGE_TL_T0")"
-	local _tl_env="$(get_cache_var "STAGE_TL_ENV")"
+	[ -s "${TMP_PATH}/nft_runtime.env" ] && . "${TMP_PATH}/nft_runtime.env"
+	ENABLED="${ENABLED:-$(config_n_get @global[0] enabled 0)}"
+	SOCKS_ENABLED="${SOCKS_ENABLED:-$(config_n_get @global[0] socks_enabled 0)}"
+	local _boot_arg="${1:-${STAGE_BOOT_ARG:-}}"
+	local _tl_t0="${STAGE_TL_T0:-0}"
+	local _tl_env="${STAGE_TL_ENV:-0}"
 	local _tl_core=0 _tl_nft=0
-	NFT_READY="$(get_cache_var "STAGE_NFT_READY")"
-	PROXY_IPV6="$(get_cache_var "STAGE_PROXY_IPV6")"
-	IPV6_LEAK_GUARD="$(get_cache_var "STAGE_IPV6_LEAK_GUARD")"
 
 	if [ "$ENABLED_DEFAULT_ACL" = "1" ]; then
 		if ! wait_core_ready; then
@@ -2211,7 +2186,7 @@ finalize_start() {
 	kwall_config_guard_backup
 	local _tl_end="$(kwl_mono_ms)"
 	if [ "${_tl_t0:-0}" -gt 0 ] 2>/dev/null && [ "${_tl_end:-0}" -ge "${_tl_t0:-0}" ] 2>/dev/null; then
-		echolog "⏱ [启动时间线] 总耗时 $((_tl_end - _tl_t0))ms (环境预检 $((_tl_env - _tl_t0))ms · 核心与DNS $((_tl_core - _tl_env))ms · 防火墙规则 $((_tl_nft - _tl_core))ms)"
+		echolog "⏱ [启动时间线] 总耗时 $((_tl_end - _tl_t0))ms (环境预检 $((_tl_env - _tl_t0))ms · 核心与DNS $((_tl_core - _tl_env))ms · 防火墙规则 $((_tl_nft - _tl_core))ms · 收尾守护 $((_tl_end - _tl_nft))ms)"
 	fi
 	if [ ! -f "/var/run/${CONFIG}_boot_checked" ]; then
 		mkdir -p /var/run 2>/dev/null
@@ -2219,7 +2194,7 @@ finalize_start() {
 		if [ "$_boot_arg" = "boot" ] && [ -f "/etc/kwall/.run_sentinel" ]; then
 			local _boot_up=$(awk '{print int($1)}' /proc/uptime 2>/dev/null || echo 9999)
 			if [ "${_boot_up:-9999}" -lt 600 ] 2>/dev/null; then
-				lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.unclean_exit', 'warn', 'system', '检测到路由器上次在服务运行期间意外断电或非正常重启，KWall 已自动恢复代理服务')" >/dev/null 2>&1
+				lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.unclean_exit', 'warn', 'system', '检测到路由器上次在服务运行期间发生非正常重启（断电、复位或内核 OOM），本次开机已自动恢复代理管线。', true)" >/dev/null 2>&1
 			fi
 		fi
 	fi
@@ -2798,7 +2773,13 @@ fast_core_reload() {
 
 	if ! { [ "$(get_cache_var "FAILOVER_ACTIVE")" = "1" ] && [ "$(get_cache_var "FAILOVER_TARGET")" = "global" ] && [ "$(get_cache_var "ACL_GLOBAL_node")" = "socks_failover" ]; }; then
 		local _live_gn="$(config_n_get @global[0] node)"
-		[ -n "$_live_gn" ] && set_cache_var "ACL_GLOBAL_node" "$_live_gn"
+		if [ -n "$_live_gn" ]; then
+			set_cache_var "ACL_GLOBAL_node" "$_live_gn"
+			if [ -s "${TMP_PATH}/nft_runtime.env" ]; then
+				awk -v qn="NODE=$(shell_quote "$_live_gn")" 'index($0, "NODE=") == 1 { print qn; next } { print $0 }' "${TMP_PATH}/nft_runtime.env" > "${TMP_PATH}/nft_runtime.env.tmp.$$" 2>/dev/null \
+					&& mv -f "${TMP_PATH}/nft_runtime.env.tmp.$$" "${TMP_PATH}/nft_runtime.env" 2>/dev/null || rm -f "${TMP_PATH}/nft_runtime.env.tmp.$$" 2>/dev/null
+			fi
+		fi
 	fi
 	rm -f "${TMP_PATH}/unlock_cache.json" "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
 	_fr_t_swap="$(kwl_mono_ms)"

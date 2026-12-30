@@ -3278,7 +3278,12 @@ nft_enter_reload_guard() {
 }
 
 nft_start() {
-	if [ "$ENABLED_DEFAULT_ACL" = 0 ]; then
+	eval_cache_var
+	if { [ -z "${NODE:-}" ] || [ -z "${TCP_PROXY_WAY:-}" ]; } && [ -s "${TMP_PATH}/nft_runtime.env" ]; then
+		. "${TMP_PATH}/nft_runtime.env"
+	fi
+	[ -z "${NODE:-}" ] && NODE="$(get_cache_var "ACL_GLOBAL_node")"
+	if [ "${ENABLED_DEFAULT_ACL:-0}" = "0" ]; then
 		nft_clear_reload_guard
 		return
 	fi
@@ -3362,6 +3367,10 @@ stop)
 	nft_stop
 	;;
 start)
+	nft_start
+	;;
+restart)
+	nft_stop
 	nft_start
 	;;
 *) ;;

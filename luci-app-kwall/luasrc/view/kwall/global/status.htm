@@ -3030,7 +3030,7 @@ end
 				}
 				if (!fromSwrCache) {
 					pwWriteSwrItem(PW_IP_SWR_KEY, data);
-					lastRouterExit = { ip: data.ip || "", cc: (data.cc || "").toUpperCase() };
+					lastRouterExit = { ip: data.ip || "", cc: (data.cc || data.flag_code || "").toUpperCase() };
 					probeBrowserPerspective(lastRouterExit);
 				}
 			}

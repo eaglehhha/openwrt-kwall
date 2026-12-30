@@ -876,6 +876,7 @@ local function get_ip_geo_info()
 	return {
 		flag = flag,
 		flag_code = cc or "",
+		cc = cc or "",
 		has_flag = has_flag,
 		country = (cc and get_country_name(cc)) or api_country or (cc or "Unknown"),
 		ip = ip_val,

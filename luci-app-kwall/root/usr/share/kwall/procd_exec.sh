@@ -11,7 +11,7 @@ BIN_PATH="$1"
 shift
 
 CONFIG="kwall"
-TMP_PATH="/tmp/etc/${CONFIG}_tmp"
+TMP_PATH="/tmp/etc/${CONFIG}"
 
 case "$LN_NAME" in
 	sing-box*|chinadns_ng*|dnsmasq*)
