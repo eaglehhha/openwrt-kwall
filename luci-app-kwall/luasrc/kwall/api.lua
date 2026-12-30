@@ -8035,7 +8035,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 		local sec = cand.sec
 		local cyc = has_node_cycle(nid)
 		if cyc then
-			results[nid] = { ok = false, code = "cycle_err", label = "Cycle Error" }
+			results[nid] = { ok = false, code = "cycle_err", label = i18n.translate("Cycle Error") }
 		else
 			local ok_ob, ob_list_or_err, main_tag, endpoints_list = pcall(function()
 				local list = {}
@@ -8121,7 +8121,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 					main_tag = main_tag,
 				}
 			else
-				results[nid] = { ok = false, code = "cfg_err", label = "Config Error", raw = tostring(ob_list_or_err or "") }
+				results[nid] = { ok = false, code = "cfg_err", label = i18n.translate("Config Error"), raw = tostring(ob_list_or_err or "") }
 			end
 		end
 	end
@@ -8189,7 +8189,7 @@ function run_batch_singbox_harness(node_ids, worker_fn, opts)
 			return slice
 		end
 		if #slice == 1 then
-			results[slice[1].id] = { ok = false, code = "cfg_err", label = "Config Error" }
+			results[slice[1].id] = { ok = false, code = "cfg_err", label = i18n.translate("Config Error") }
 			return {}
 		end
 		local mid = math.floor(#slice / 2)

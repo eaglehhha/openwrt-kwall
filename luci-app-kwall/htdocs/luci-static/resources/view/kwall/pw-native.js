@@ -284,8 +284,16 @@
 		var m = p.match(/^(.*\/services\/[^/]+)/);
 		return m ? m[1] : '/cgi-bin/luci/admin/services/kwall';
 	}
+	function pwDecodePcdata(s) {
+		if (s == null) return '';
+		return String(s).replace(/&#(34|38|39|60|62);/g, function (_m, code) {
+			return String.fromCharCode(Number(code));
+		});
+	}
+	window.pwDecodePcdata = pwDecodePcdata;
+
 	function buildSmartToastContent(container, rawMsg, opts) {
-		var str = String(rawMsg == null ? '' : rawMsg);
+		var str = pwDecodePcdata(rawMsg);
 		var baseSvc = resolveKwallServiceBase();
 		var lastIdx = 0;
 		var hasAutoLink = false;
@@ -316,7 +324,7 @@
 			var actA = document.createElement('a');
 			actA.className = 'pw-toast-link';
 			actA.href = opts.actionHref || 'javascript:void(0)';
-			actA.textContent = opts.actionText;
+			actA.textContent = pwDecodePcdata(opts.actionText);
 			actA.addEventListener('click', function (ev) {
 				ev.stopPropagation();
 				if (typeof opts.onAction === 'function') {
@@ -400,7 +408,7 @@
 		btn.__pwOrigText = (btn.tagName === 'INPUT') ? btn.value : btn.textContent;
 		btn.setAttribute('data-pw-confirming', '1');
 		btn.classList.add('pw-inline-confirming');
-		var lbl = confirmLabel || '确认？';
+		var lbl = pwDecodePcdata(confirmLabel || '确认？');
 		if (btn.tagName === 'INPUT') btn.value = lbl;
 		else btn.textContent = lbl;
 		btn.__pwConfirmTimer = setTimeout(function () {
@@ -426,22 +434,22 @@
 		card.className = 'cbi-section pw-modal-card';
 		card.style.width = 'min(430px, 100%)';
 		var h3 = document.createElement('h3');
-		h3.textContent = opts.title || '确认操作';
+		h3.textContent = pwDecodePcdata(opts.title || '确认操作');
 		var body = document.createElement('div');
 		body.className = 'cbi-section-node pw-pad-node';
 		var p = document.createElement('div');
 		p.style.cssText = 'font-size:13.5px;line-height:1.6;margin-bottom:14px;white-space:pre-line;';
-		p.textContent = opts.message || '';
+		p.textContent = pwDecodePcdata(opts.message || '');
 		var foot = document.createElement('div');
 		foot.className = 'pw-modal-footer';
 		var bCancel = document.createElement('button');
 		bCancel.type = 'button';
 		bCancel.className = 'btn cbi-button cbi-button-neutral';
-		bCancel.textContent = opts.cancelText || '取消';
+		bCancel.textContent = pwDecodePcdata(opts.cancelText || '取消');
 		var bOk = document.createElement('button');
 		bOk.type = 'button';
 		bOk.className = 'btn cbi-button ' + (opts.danger ? 'cbi-button-remove' : 'cbi-button-apply');
-		bOk.textContent = opts.confirmText || '确认';
+		bOk.textContent = pwDecodePcdata(opts.confirmText || '确认');
 
 		var close = function () { mask.remove(); };
 		bCancel.onclick = close;
@@ -771,7 +779,7 @@
 
 	function gsT(key, zhFb) {
 		var dict = window.KW_GSEARCH_I18N || {};
-		return dict[key] || zhFb;
+		return pwDecodePcdata(dict[key] || zhFb);
 	}
 
 	var KWALL_SETTINGS_CATALOG = [
@@ -1716,13 +1724,13 @@
 			b.type = 'button';
 			b.className = 'pw-bare-btn pw-pop-menu-item' + (it.danger ? ' is-danger' : '');
 			b.setAttribute('role', 'menuitem');
-			if (it.title) b.title = it.title;
+			if (it.title) b.title = pwDecodePcdata(it.title);
 			var ico = document.createElement('span');
 			ico.className = 'pw-pop-menu-ico';
 			ico.textContent = it.icon || '';
 			var lbl = document.createElement('span');
 			lbl.className = 'pw-pop-menu-lbl';
-			lbl.textContent = it.label || '';
+			lbl.textContent = pwDecodePcdata(it.label || '');
 			b.appendChild(ico);
 			b.appendChild(lbl);
 			b.addEventListener('click', function (ce) {

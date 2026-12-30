@@ -66,9 +66,9 @@ end
 <% if need_sort then -%>
 <script src="<%=resource%>/view/<%=appname%>/Sortable.min.js?v=<%=pcdata(api.get_version())%>"></script>
 <% end -%>
-<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r90"></script>
+<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r91"></script>
 <script src="<%=resource%>/view/<%=appname%>/qrcode.min.js?v=<%=pcdata(api.get_version())%>"></script>
-<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r90"></script>
+<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r91"></script>
 
 <style>
 /* Scoped strictly to #node_list so other CBI tables stay untouched */
@@ -1516,14 +1516,14 @@ tr.pw-row-hidden {
 			oldPill.className = "pw-pill pw-pill-slate pw-speed-pill";
 			oldPill.style.opacity = "1";
 			oldPill.textContent = "↓ ...";
-			oldPill.title = "<%:Running <=4MB / 5s steady-state throughput & 4-sample jitter micro-test...%>";
+			oldPill.title = (window.pwDecodePcdata || String)("<%:Running <=4MB / 5s steady-state throughput & 4-sample jitter micro-test...%>");
 		} else if (srec.ok && srec.mbps_str) {
 			var cls = srec.tier === "green" ? "pw-pill-green" : (srec.tier === "amber" ? "pw-pill-amber" : "pw-pill-red");
 			oldPill.className = "pw-pill " + cls + " pw-speed-pill";
 			var hasJit = (typeof srec.jitter_ms === "number" && srec.jitter_ms >= 0);
 			var hasMed = (typeof srec.median_ms === "number" && srec.median_ms > 0);
 			oldPill.textContent = "↓ " + srec.mbps_str + " Mbps" + (hasJit ? (" · ±" + srec.jitter_ms + "ms") : "");
-			var tipLines = ["<%:Steady-state post-handshake throughput (<=4MB / 5s micro-probe)%>" + (isCached ? " · <%:Cached%>" : "")];
+			var tipLines = [(window.pwDecodePcdata || String)("<%:Steady-state post-handshake throughput (<=4MB / 5s micro-probe)%>" + (isCached ? " · <%:Cached%>" : ""))];
 			if (hasMed || hasJit) {
 				tipLines.push("<%:4-sample median RTT%>: " + (hasMed ? (srec.median_ms + " ms") : "--") + (hasJit ? (" · <%:Jitter%>: ±" + srec.jitter_ms + " ms") : ""));
 			}
@@ -2963,7 +2963,7 @@ tr.pw-row-hidden {
 				if (btn) {
 					btn.style.display = "";
 					btn.disabled = false;
-					btn.value = "<%:Merge & Remove Duplicates%>" + " (" + res.drop_count + ")";
+					btn.value = (window.pwDecodePcdata || String)("<%:Merge & Remove Duplicates%>") + " (" + res.drop_count + ")";
 				}
 				let html = '<div style="font-size:12.5px;margin-bottom:8px;opacity:0.86;">'
 					+ '<%:Nodes with identical protocol, address, port, credentials, and TLS/transport parameters are grouped below. Subscription nodes are kept first so provider updates continue seamlessly, a local safety snapshot is saved automatically, and all shunt/group references are migrated.%>'
@@ -4433,7 +4433,7 @@ tr.pw-row-hidden {
 		var qrTip = document.getElementById("pw_nshare_qr_tip");
 		var uriBox = document.getElementById("pw_nshare_uri_box");
 		var cpBtn = document.getElementById("pw_nshare_copy_btn");
-		if (ttl) ttl.textContent = "<%:Node Share & QR Code%> · " + (obj.remarks || nid);
+		if (ttl) ttl.textContent = (window.pwDecodePcdata || String)("<%:Node Share & QR Code%>") + " · " + (obj.remarks || nid);
 		if (uriBox) {
 			uriBox.value = uri;
 			uriBox.rows = 3;

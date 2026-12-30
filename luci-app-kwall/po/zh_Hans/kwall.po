@@ -9588,3 +9588,39 @@ msgstr "下方已启用规则内填写的自定义域名与 IP 在单节点模�
 
 msgid "10-minute Debug capture started via Clash API (zero connection drop)."
 msgstr "10 分钟限时 Debug 录制已通过 Clash API 动态开启（零断流）。"
+
+msgid "Maintenance & Export"
+msgstr "维护与导出"
+
+msgid "DNS / IPv6 / WebRTC Leak Test"
+msgstr "DNS / IPv6 / WebRTC 防漏检测"
+
+msgid "ISP WAN & MTU Check"
+msgstr "宽带 WAN 与 MTU 检测"
+
+msgid "FullCone / NAT Type Check"
+msgstr "FullCone / NAT 类型检测"
+
+msgid "Google Region / CN-Redirect Check"
+msgstr "Google 区域与送中检测"
+
+msgid "Packet Capture (SSHDump / PCAP)"
+msgstr "抓包排障 (SSHDump / PCAP)"
+
+msgid "Cycle Error"
+msgstr "链式回环错误"
+
+msgid "Config Error"
+msgstr "配置错误"
+
+msgid "GFW List (gfwlist)"
+msgstr "GFW 列表 (gfwlist)"
+
+msgid "China Domains (chnlist)"
+msgstr "中国大陆域名 (chnlist)"
+
+msgid "China IPv4 (chnroute)"
+msgstr "中国大陆 IPv4 (chnroute)"
+
+msgid "China IPv6 (chnroute6)"
+msgstr "中国大陆 IPv6 (chnroute6)"

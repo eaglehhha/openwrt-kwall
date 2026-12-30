@@ -1582,7 +1582,7 @@ local function srs_inspector()
 						if st and (st.size or 0) > 0 then
 							items[#items + 1] = {
 								key = ident,
-								label = ident .. " (Cached)",
+								label = ident .. " (" .. i18n.translate("Cached") .. ")",
 								group = i18n.translate("Custom Cached .srs"),
 								cached = true,
 								size = st.size,
@@ -1595,10 +1595,10 @@ local function srs_inspector()
 		end
 		local stocks = {}
 		for _, sf in ipairs({
-			{ key = "stock:gfwlist", path = "/usr/share/kwall/rules/gfwlist", label = "GFW List (gfwlist)" },
-			{ key = "stock:chnlist", path = "/usr/share/kwall/rules/chnlist", label = "China Domains (chnlist)" },
-			{ key = "stock:chnroute", path = "/usr/share/kwall/rules/chnroute", label = "China IPv4 (chnroute)" },
-			{ key = "stock:chnroute6", path = "/usr/share/kwall/rules/chnroute6", label = "China IPv6 (chnroute6)" },
+			{ key = "stock:gfwlist", path = "/usr/share/kwall/rules/gfwlist", label = i18n.translate("GFW List (gfwlist)") },
+			{ key = "stock:chnlist", path = "/usr/share/kwall/rules/chnlist", label = i18n.translate("China Domains (chnlist)") },
+			{ key = "stock:chnroute", path = "/usr/share/kwall/rules/chnroute", label = i18n.translate("China IPv4 (chnroute)") },
+			{ key = "stock:chnroute6", path = "/usr/share/kwall/rules/chnroute6", label = i18n.translate("China IPv6 (chnroute6)") },
 		}) do
 			local st = fs.stat(sf.path)
 			if st and (st.size or 0) > 0 then
