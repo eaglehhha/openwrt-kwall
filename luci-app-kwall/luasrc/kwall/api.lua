@@ -7351,6 +7351,7 @@ function prepare_fast_core_reload_files(custom_uci, opts)
 		cargs.default_tag = (raw_dtag == "smart" or raw_dtag == "") and "none" or raw_dtag
 		cargs.filter_https = tostring(cur_uci:get(c_config, "@global[0]", "force_https_soa") or cargs.filter_https or "0")
 
+		pcall(remove, TMP_PATH .. "/vpslist")
 		local helper_cng = "/usr/share/" .. c_config .. "/helper_chinadns_add.lua"
 		local next_cng_conf = acl_dir .. "/chinadns_ng.conf.next"
 		if fs.access(helper_cng) then

@@ -857,7 +857,7 @@ ln_run() {
 		mkdir -p "$(dirname "$output")" >/dev/null 2>&1 || true
 		: > "$output" 2>/dev/null || true
 	fi
-	DIRECT_GID="${DIRECT_GID:-9954}" /usr/share/${CONFIG}/procd_exec.sh "$inst_id" "$ln_name" "${output:-/dev/null}" "$file_func" "$@" </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
+	DIRECT_GID="${DIRECT_GID:-9922}" /usr/share/${CONFIG}/procd_exec.sh "$inst_id" "$ln_name" "${output:-/dev/null}" "$file_func" "$@" </dev/null >/dev/null 2>&1 6>&- 7>&- 8>&- 9>&- &
 	return 0
 }
 

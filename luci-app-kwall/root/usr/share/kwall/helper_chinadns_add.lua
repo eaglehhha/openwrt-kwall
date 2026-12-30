@@ -928,8 +928,40 @@ else
 	log(string.format("  - 默认 DNS ：%s", "智能匹配"))
 end
 
---输出配置文件
+local function build_procd_dnl_watch_sig(lines)
+	local parts, seen = {}, {}
+	local stock_chn = RULES_PATH .. "/chnlist"
+	local stock_gfw = RULES_PATH .. "/gfwlist"
+	local function add_path(raw_p)
+		local p = api.trim(raw_p or "")
+		if p == "" or seen[p] then return end
+		seen[p] = true
+		if p == stock_chn or p == stock_gfw then
+			parts[#parts + 1] = p .. "=" .. file_sig(p)
+		else
+			local body = fs.readfile(p) or ""
+			local dg = (api.md5_string and api.md5_string(body)) or (tostring(#body) .. ":" .. file_sig(p))
+			parts[#parts + 1] = p .. "=" .. dg
+		end
+	end
+	for i = 1, #lines do
+		local ln = lines[i] or ""
+		local csv = ln:match("^group%-dnl%s+(.+)$")
+		if csv then
+			for p in csv:gmatch("[^,]+") do add_path(p) end
+		else
+			local sf = ln:match("^gfwlist%-file%s+(.+)$") or ln:match("^chnlist%-file%s+(.+)$")
+			if sf then add_path(sf) end
+		end
+	end
+	table.sort(parts)
+	local blob = table.concat(parts, "\n")
+	return (api.md5_string and api.md5_string(blob)) or blob
+end
+
+--输出配置文件（首行嵌入外部域名表摘要签名，确保 procd file watch 100% 感知外部列表内容变更）
 if #config_lines > 0 then
+	print("# kwl-dnl-sig: " .. build_procd_dnl_watch_sig(config_lines))
 	for i = 1, #config_lines do
 		local line = config_lines[i]
 		if line ~= "" and not line:find("^#--") then

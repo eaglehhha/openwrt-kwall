@@ -1367,6 +1367,98 @@ housekeep_ram_logs() {
 				;;
 		esac
 	fi
+	check_emergency_fallback
+}
+
+is_global_core_alive() {
+	local _gcfg="${TMP_PATH}/acl/default/global.json"
+	if command -v busybox >/dev/null 2>&1; then
+		busybox pgrep -f "$_gcfg" >/dev/null 2>&1 && return 0
+	fi
+	pgrep -f "$_gcfg" >/dev/null 2>&1 && return 0
+	return 1
+}
+
+check_emergency_fallback() {
+	[ -d "$TMP_PATH" ] || return 0
+	[ -f "${TMP_PATH}/core_emergency_fallback" ] && return 0
+	[ "$(get_cache_var "ENABLED_DEFAULT_ACL")" = "1" ] || return 0
+	[ "$(get_cache_var "NFT_READY")" = "1" ] || return 0
+	is_global_core_alive && return 0
+
+	mkdir -p "$LOCK_PATH" 2>/dev/null || return 0
+	(
+		command exec 9>"${LOCK_PATH}/${CONFIG}.lock" || exit 0
+		flock -xn 9 || exit 0
+
+		[ -f "${TMP_PATH}/core_emergency_fallback" ] && exit 0
+		[ "$(get_cache_var "ENABLED_DEFAULT_ACL")" = "1" ] || exit 0
+		[ "$(get_cache_var "NFT_READY")" = "1" ] || exit 0
+		is_global_core_alive && exit 0
+
+		local _re_wait="${KWALL_EMERGENCY_RECHECK_WAIT:-3}"
+		if [ "${_re_wait:-0}" -gt 0 ] 2>/dev/null; then
+			sleep "$_re_wait"
+		fi
+
+		[ -f "${TMP_PATH}/core_emergency_fallback" ] && exit 0
+		[ "$(get_cache_var "ENABLED_DEFAULT_ACL")" = "1" ] || exit 0
+		[ "$(get_cache_var "NFT_READY")" = "1" ] || exit 0
+		is_global_core_alive && exit 0
+
+		eval_cache_var
+		rm -f "${PROCD_STAGE_DIR}/sing-box_global.cmd" "${PROCD_STAGE_DIR}/chinadns_ng_global.cmd" \
+			"${PROCD_STAGE_DIR}/dnsmasq_default.cmd" "${PROCD_STAGE_DIR}/lease2hosts.cmd" 2>/dev/null
+		[ -x "/etc/init.d/${CONFIG}" ] && "/etc/init.d/${CONFIG}" procd_hot_sync 9>&- >/dev/null 2>&1 || true
+
+		[ -f "$APP_PATH/nftables.sh" ] && ( . "$APP_PATH/nftables.sh"; nft_stop )
+		delete_ip2route
+
+		local _hp
+		for _hp in $(busybox pgrep -f "${TMP_PATH}/acl/default/(chinadns_ng|dnsmasq)\.conf" 2>/dev/null || pgrep -f "${TMP_PATH}/acl/default/(chinadns_ng|dnsmasq)\.conf" 2>/dev/null); do
+			kill -9 "$_hp" >/dev/null 2>&1 || true
+		done
+		for _hp in $(busybox pgrep -f "${CONFIG}/lease2hosts\.sh" 2>/dev/null || pgrep -f "${CONFIG}/lease2hosts\.sh" 2>/dev/null); do
+			kill -9 "$_hp" >/dev/null 2>&1 || true
+		done
+
+		local _dconf
+		for _dconf in $GLOBAL_DNSMASQ_CONF /tmp/dnsmasq.d/dnsmasq-${CONFIG}.conf /tmp/dnsmasq.*.d/dnsmasq-${CONFIG}.conf "${GLOBAL_ACL_PATH}/dnsmasq.conf"; do
+			[ -n "$_dconf" ] && [ -e "$_dconf" ] && rm -rf "$_dconf" 2>/dev/null
+		done
+		[ -n "$GLOBAL_DNSMASQ_CONF_PATH" ] && rm -rf "$GLOBAL_DNSMASQ_CONF_PATH" 2>/dev/null
+		rm -rf "${GLOBAL_ACL_PATH}/dnsmasq.d" 2>/dev/null
+
+		local bak_dnsmasq_dns_redirect="$(config_n_get @global[0] dnsmasq_dns_redirect)"
+		if [ -n "$bak_dnsmasq_dns_redirect" ]; then
+			uci -q set dhcp.@dnsmasq[0].dns_redirect="$bak_dnsmasq_dns_redirect"
+			uci -q commit dhcp
+			uci -q delete ${CONFIG}.@global[0].dnsmasq_dns_redirect
+			uci -q commit ${CONFIG}
+		fi
+		local _clean_dpath="${GLOBAL_DNSMASQ_CONF_PATH:-${GLOBAL_ACL_PATH}/dnsmasq.d}"
+		if [ -n "$_clean_dpath" ] && uci -q get dhcp.@dnsmasq[0].addnmount 2>/dev/null | grep -qF "$_clean_dpath"; then
+			uci -q del_list dhcp.@dnsmasq[0].addnmount="$_clean_dpath"
+			uci -q commit dhcp
+		fi
+		[ -f "$APP_PATH/helper_dnsmasq.lua" ] && lua "$APP_PATH/helper_dnsmasq.lua" restart -LOG 0 >/dev/null 2>&1 || true
+
+		local _br_bak_file="/var/run/${CONFIG}_bridge_nf.bak"
+		if [ -f "$_br_bak_file" ]; then
+			local _b_ipt="" _b_ip6t=""
+			_b_ipt=$(sed -n 's/^bak_bridge_nf_ipt=//p' "$_br_bak_file" | head -n 1)
+			_b_ip6t=$(sed -n 's/^bak_bridge_nf_ip6t=//p' "$_br_bak_file" | head -n 1)
+			[ -n "$_b_ipt" ] && sysctl -w net.bridge.bridge-nf-call-iptables="${_b_ipt}" >/dev/null 2>&1
+			[ -n "$_b_ip6t" ] && sysctl -w net.bridge.bridge-nf-call-ip6tables="${_b_ip6t}" >/dev/null 2>&1
+			rm -f "$_br_bak_file"
+		fi
+
+		set_cache_var "NFT_READY" "0"
+		date '+%Y-%m-%d %H:%M:%S' > "${TMP_PATH}/core_emergency_fallback" 2>/dev/null || : > "${TMP_PATH}/core_emergency_fallback"
+		echolog "⚠ [KW-SAFE-001] 检测到 Sing-Box 核心连续崩溃达 procd 重拉上限并已停摆，已自动卸载 nftables 透明劫持与代理 DNS 转发，恢复全屋基础直连网络！"
+		lua -e "local api = require 'luci.kwall.api'; pcall(api.record_logbook_event, 'engine.emergency_fallback', 'error', 'sing-box', '核心连续异常崩溃达 procd 守护重拉上限，已自动卸载 nftables 透明劫持并恢复系统直连 DNS（KW-SAFE-001），保障局域网基础联网不中断。', true)" >/dev/null 2>&1 || true
+	)
+	return 0
 }
 
 start_crontab() {
@@ -1924,7 +2016,7 @@ wait_core_ready() {
 
 start() {
 	local _tl_t0="$(kwl_mono_ms)" _tl_env=0 _tl_core=0 _tl_nft=0
-	rm -f "${TMP_PATH}/core_emergency_fallback" 2>/dev/null
+	rm -f "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
 	[ "${KWALL_PROCD_STAGE:-0}" = "1" ] && rm -rf "$PROCD_STAGE_DIR" 2>/dev/null && mkdir -p "$PROCD_STAGE_DIR" 2>/dev/null
 	busybox pgrep -f ${TMP_PATH}/bin > /dev/null 2>&1 && {
 		logger -t KWL-RESTART "Upgrade or overload residue is detected, and the subprocess is being called to perform complete cleaning..."
@@ -1933,6 +2025,7 @@ start() {
 	}
 	mkdir -p /tmp/etc /tmp/log $TMP_PATH $TMP_BIN_PATH $TMP_ACL_PATH $TMP_PATH2
 	set_cache_var "LOCAL_DNS" "$LOCAL_DNS"
+	set_cache_var "DIRECT_GID" "${DIRECT_GID:-9922}"
 	local _auto_dns_fb="223.5.5.5"
 	is_returnhome_mode && _auto_dns_fb="1.1.1.1"
 	set_cache_var "AUTO_LOCAL_DNS" "${DEFAULT_DNS:-$_auto_dns_fb}"
@@ -2164,7 +2257,7 @@ stop() {
 		rm -f "/etc/kwall/.run_sentinel" 2>/dev/null
 		lua -e "local api = require 'luci.kwall.api'; pcall(api.sync_logbook_to_flash)" >/dev/null 2>&1
 	fi
-	rm -f "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/config_check_rejected" 2>/dev/null
+	rm -f "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/procd_sb_respawn.state" "${TMP_PATH}/config_check_rejected" 2>/dev/null
 	clean_log
 	eval_cache_var
 	if [ "${KWALL_RESTART:-0}" = "1" ] && [ "${KWALL_FORCE_CLEAR_GUARD:-0}" != "1" ] && [ -f "$APP_PATH/nftables.sh" ]; then
@@ -2605,6 +2698,7 @@ fast_core_reload() {
 			[ -f "${GLOBAL_ACL_PATH}/chinadns_gen_args.json.next" ] && mv -f "${GLOBAL_ACL_PATH}/chinadns_gen_args.json.next" "${GLOBAL_ACL_PATH}/chinadns_gen_args.json"
 		fi
 
+		rm -f "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
 		if [ "$_use_procd_hot" = "1" ]; then
 			KWALL_PROCD_STAGE=1 ln_run "$SINGBOX_BIN" "sing-box" "${_sb_log}" run -c "${GLOBAL_ACL_PATH}/global.json" || exit 1
 			if [ "$_need_cng" = "1" ]; then
@@ -2706,7 +2800,7 @@ fast_core_reload() {
 		local _live_gn="$(config_n_get @global[0] node)"
 		[ -n "$_live_gn" ] && set_cache_var "ACL_GLOBAL_node" "$_live_gn"
 	fi
-	rm -f "${TMP_PATH}/unlock_cache.json" "${TMP_PATH}/core_emergency_fallback" 2>/dev/null
+	rm -f "${TMP_PATH}/unlock_cache.json" "${TMP_PATH}/core_emergency_fallback" "${TMP_PATH}/procd_sb_respawn.state" 2>/dev/null
 	_fr_t_swap="$(kwl_mono_ms)"
 	lua -e "local api = require 'luci.kwall.api'; pcall(api.save_hot_reload_snapshot, 'fast_core')" >/dev/null 2>&1
 	if [ "$_fr_t0" -gt 0 ] 2>/dev/null && [ "$_fr_t_swap" -ge "$_fr_t0" ] 2>/dev/null; then
@@ -2808,6 +2902,10 @@ prepare_daemons)
 finalize_start)
 	finalize_start "$@"
 	exit $?
+	;;
+check_emergency_fallback)
+	check_emergency_fallback
+	exit 0
 	;;
 housekeep)
 	housekeep_ram_logs

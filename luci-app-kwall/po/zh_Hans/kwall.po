@@ -5038,8 +5038,8 @@ msgstr "合并重复"
 msgid "Group repeated connections with identical device, target, and outbound into ×N"
 msgstr "将同一设备、目标与出口的连续重复连接折叠显示为 ×N"
 
-msgid "KWall automatically bypassed DNS and firewall hijacking after 10 consecutive core crashes so LAN internet stays online. Check logs and click 'Restart Service' to resume proxy."
-msgstr "核心连续 10 次崩溃后 KWall 已自动旁路 DNS 与透明防火墙劫持，确保局域网基础直连不断网。请排查日志后点击「重启服务」恢复代理。"
+msgid "KWall automatically bypassed DNS and firewall hijacking after 5 consecutive core crashes so LAN internet stays online. Check logs and click 'Restart Service' to resume proxy."
+msgstr "核心连续 5 次崩溃达守护上限后 KWall 已自动旁路 DNS 与透明防火墙劫持，确保局域网基础直连不断网。请排查日志后点击「重启服务」恢复代理。"
 
 msgid "Live path differs from static rule deduction (stale DNS / FakeIP cache)"
 msgstr "实际连接路径与静态规则推演不一致（存在旧连接或 DNS/FakeIP 缓存）"

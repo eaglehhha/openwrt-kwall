@@ -204,7 +204,7 @@ local function detect_runtime_fault()
 		return {
 			code = "KW-SAFE-001",
 			title = i18n.translate("Core Crashed Repeatedly · Emergency Direct Network Restored"),
-			advice = i18n.translate("KWall automatically bypassed DNS and firewall hijacking after 10 consecutive core crashes so LAN internet stays online. Check logs and click 'Restart Service' to resume proxy."),
+			advice = i18n.translate("KWall automatically bypassed DNS and firewall hijacking after 5 consecutive core crashes so LAN internet stays online. Check logs and click 'Restart Service' to resume proxy."),
 		}
 	end
 

@@ -21,10 +21,43 @@ case "$LN_NAME" in
 		;;
 esac
 
-# Self-heal TUN table-106 routing automatically whenever procd respawns sing-box_global after an unexpected crash
-if [ "$INST_ID" = "sing-box_global" ] && [ -r "${TMP_PATH}/var_cache" ]; then
-	_nft_rdy=$(sed -n 's/^NFT_READY=//p' "${TMP_PATH}/var_cache" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
-	_tun_mod=$(sed -n 's/^ACTIVE_TUN_MODE=//p' "${TMP_PATH}/var_cache" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
+# Self-heal TUN table-106 routing & guard against procd respawn exhaustion when sing-box_global crashes mid-run
+if [ "$INST_ID" = "sing-box_global" ] && [ -r "${TMP_PATH}/var" ]; then
+	_nft_rdy=$(sed -n 's/^NFT_READY=//p' "${TMP_PATH}/var" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
+	_tun_mod=$(sed -n 's/^ACTIVE_TUN_MODE=//p' "${TMP_PATH}/var" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
+	if [ "$_nft_rdy" = "1" ]; then
+		_rs_file="${TMP_PATH}/procd_sb_respawn.state"
+		_now_s=$(date +%s 2>/dev/null || echo 0)
+		_prev_ts=0
+		_prev_cnt=0
+		if [ -r "$_rs_file" ]; then
+			read -r _prev_ts _prev_cnt < "$_rs_file" 2>/dev/null || true
+		fi
+		case "$_prev_ts:$_prev_cnt" in
+			[0-9]*:[0-9]*) ;;
+			*) _prev_ts=0; _prev_cnt=0 ;;
+		esac
+		if [ "${_now_s:-0}" -gt 0 ] && [ "${_prev_ts:-0}" -gt 0 ] && [ $((_now_s - _prev_ts)) -lt 3600 ] 2>/dev/null; then
+			_cur_cnt=$((_prev_cnt + 1))
+		else
+			_cur_cnt=1
+		fi
+		printf '%s %s\n' "${_now_s:-0}" "$_cur_cnt" > "$_rs_file" 2>/dev/null || true
+		if [ "$_cur_cnt" -ge 4 ] 2>/dev/null; then
+			_app_sh="/usr/share/${CONFIG}/app.sh"
+			if [ ! -f "$_app_sh" ]; then
+				_sdir="$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)"
+				[ -f "${_sdir}/app.sh" ] && _app_sh="${_sdir}/app.sh"
+			fi
+			if [ -f "$_app_sh" ]; then
+				(
+					_gw="${KWALL_RESPAWN_GUARD_WAIT:-5}"
+					[ "${_gw:-0}" -gt 0 ] 2>/dev/null && sleep "$_gw"
+					sh "$_app_sh" check_emergency_fallback
+				) </dev/null >/dev/null 2>&1 &
+			fi
+		fi
+	fi
 	if [ "$_nft_rdy" = "1" ] && [ -n "$_tun_mod" ]; then
 		(
 			_tw=0
@@ -78,21 +111,17 @@ case "$LN_NAME" in
 				export TZ
 			fi
 		fi
-		_dgid="${DIRECT_GID:-9954}"
-		if [ -r "${TMP_PATH}/var_cache" ]; then
-			_cg=$(sed -n 's/^DIRECT_GID=//p' "${TMP_PATH}/var_cache" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
+		_dgid="${DIRECT_GID:-9922}"
+		if [ -r "${TMP_PATH}/var" ]; then
+			_cg=$(sed -n 's/^DIRECT_GID=//p' "${TMP_PATH}/var" 2>/dev/null | tail -n 1 | tr -d '"'"'"'')
 			[ -n "$_cg" ] && _dgid="$_cg"
 		fi
-		exec lua -e '
-			local n = require "nixio"
-			local unpack = table.unpack or unpack
-			local g = tonumber(arg[1])
-			if g and g > 0 then
-				if not n.setgid(g) then os.exit(1) end
-			end
-			n.execp(unpack(arg, 2))
-			os.exit(127)
-		' "$_dgid" "$BIN_PATH" "$@"
+		_setgid_lua="/usr/share/${CONFIG}/setgid_exec.lua"
+		if [ ! -f "$_setgid_lua" ]; then
+			_self_dir="$(CDPATH= cd -- "$(dirname -- "$0")" 2>/dev/null && pwd)"
+			[ -f "${_self_dir}/setgid_exec.lua" ] && _setgid_lua="${_self_dir}/setgid_exec.lua"
+		fi
+		exec lua "$_setgid_lua" "$_dgid" "$BIN_PATH" "$@"
 		;;
 	*)
 		exec "$BIN_PATH" "$@"
