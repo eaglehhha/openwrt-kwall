@@ -8,7 +8,7 @@ local node_on = (api.uci_get_c("@global[0]", "log_node") ~= "0")
 local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r108" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r109" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",
@@ -191,21 +191,71 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 10px;
+		gap: 6px 8px;
 		font-size: 12.5px;
+		min-width: 0;
+	}
+	.pw-log-toolbar-left {
+		flex: 1 1 auto;
+	}
+	.pw-log-toolbar-right {
+		flex: 0 0 auto;
 	}
 	.pw-log-toolbar .cbi-button {
 		margin: 0 !important;
+		height: 30px !important;
+		min-height: 30px !important;
+		padding: 0 10px !important;
+		font-size: 12px !important;
+		line-height: 1 !important;
+		border-radius: 7px !important;
+		display: inline-flex !important;
+		align-items: center;
+		justify-content: center;
+		white-space: nowrap;
+		box-sizing: border-box !important;
+	}
+	.pw-log-toolbar select.cbi-input-select {
+		height: 30px !important;
+		min-height: 30px !important;
+		padding: 0 26px 0 9px !important;
+		font-size: 12px !important;
+		border-radius: 7px !important;
+		margin: 0 !important;
+		box-sizing: border-box !important;
+	}
+	.pw-log-toolbar input.cbi-input-text {
+		height: 30px !important;
+		min-height: 30px !important;
+		padding: 0 10px !important;
+		font-size: 12px !important;
+		border-radius: 7px !important;
+		margin: 0 !important;
+		box-sizing: border-box !important;
+	}
+	.pw-log-toolbar .pw-regex-btn {
+		height: 30px !important;
+		min-height: 30px !important;
+		border-radius: 7px !important;
+	}
+	.pw-log-toolbar .pw-inline-check {
+		white-space: nowrap;
 	}
 	#pw_loglevel_sel.cbi-input-select {
 		width: auto !important;
-		min-width: 96px;
+		min-width: 92px;
 		margin: 0;
 	}
 	#pw_log_filter_inp.cbi-input-text {
-		width: 175px !important;
-		min-width: 120px;
+		width: 165px !important;
+		min-width: 110px;
 		margin: 0;
+	}
+	#pw_rcfg_filter_inp.cbi-input-text {
+		width: 230px !important;
+		max-width: 100%;
+		flex: 0 1 230px;
+		margin: 0 !important;
 	}
 	.pw-log-path {
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -468,8 +518,18 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 		font-size: 11.5px;
 		line-height: 1.45;
 		cursor: pointer;
-		max-width: 260px;
+		max-width: min(260px, 100%);
+		min-width: 0;
+		overflow: hidden;
+		box-sizing: border-box;
 		transition: background-color 0.14s ease, border-color 0.14s ease;
+	}
+	.pw-hot-chip > span:first-of-type {
+		min-width: 0;
+		flex: 0 1 auto;
+	}
+	.pw-hot-chip > span:last-of-type {
+		flex-shrink: 0;
 	}
 	.pw-hot-chip:hover {
 		background: rgba(127, 127, 127, 0.14);
@@ -601,11 +661,12 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 	.pw-conn-search-box > input.cbi-input-text {
 		width: 100% !important;
 		max-width: 100% !important;
-		height: 32px !important;
-		min-height: 32px !important;
-		padding: 0 36px 0 10px !important;
+		height: 30px !important;
+		min-height: 30px !important;
+		padding: 0 34px 0 10px !important;
 		margin: 0 !important;
 		font-size: 12.5px !important;
+		border-radius: 7px !important;
 		box-sizing: border-box !important;
 	}
 	.pw-conn-search-box > .pw-regex-btn {
@@ -621,10 +682,35 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 	}
 	.pw-conn-bar-sub .cbi-button {
 		margin: 0 !important;
-		height: 32px !important;
-		min-height: 32px !important;
+		height: 30px !important;
+		min-height: 30px !important;
 		padding: 0 11px !important;
 		font-size: 12px !important;
+		border-radius: 7px !important;
+		white-space: nowrap;
+	}
+	@media screen and (max-width: 600px) {
+		.pw-hot-row {
+			flex-direction: column;
+			gap: 4px;
+		}
+		.pw-hot-chip-list {
+			width: 100%;
+		}
+		.pw-conn-bar-sub > .pw-conn-bar-group:first-child {
+			width: 100%;
+			flex-wrap: nowrap;
+		}
+		.pw-conn-search-box {
+			flex: 1 1 0;
+			width: auto;
+			min-width: 0;
+		}
+		#pw_rcfg_filter_inp.cbi-input-text {
+			flex: 1 1 150px;
+			width: auto !important;
+			max-width: 100%;
+		}
 	}
 	.pw-proto-tag {
 		display: inline-flex;
@@ -990,19 +1076,21 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 					<button type="button" id="pw_log_freeze_pill" class="pw-bare-btn pw-pill pw-pill-amber" style="display:none;cursor:pointer;" onclick="pwResumeFrozenLog()">⏸ <%:Selection Paused%></button>
 					<span class="pw-log-path" id="pw_log_path_txt">/tmp/log/kwall.log</span>
 					<span class="pw-ver-chip" id="pw_log_lines_badge">0</span>
-					<span class="pw-inline-check">
-						<span class="cbi-checkbox">
-							<input class="cbi-input-checkbox" type="checkbox" id="pw_log_wrap_chk" checked="checked" onchange="var t=document.getElementById('log_textarea');if(t)t.classList.toggle('is-nowrap',!this.checked);" />
-							<label for="pw_log_wrap_chk"></label>
+					<span style="display:inline-flex;align-items:center;gap:10px;white-space:nowrap;">
+						<span class="pw-inline-check">
+							<span class="cbi-checkbox">
+								<input class="cbi-input-checkbox" type="checkbox" id="pw_log_wrap_chk" checked="checked" onchange="var t=document.getElementById('log_textarea');if(t)t.classList.toggle('is-nowrap',!this.checked);" />
+								<label for="pw_log_wrap_chk"></label>
+							</span>
+							<label for="pw_log_wrap_chk"><%:Auto Wrap%></label>
 						</span>
-						<label for="pw_log_wrap_chk"><%:Auto Wrap%></label>
-					</span>
-					<span class="pw-inline-check">
-						<span class="cbi-checkbox">
-							<input class="cbi-input-checkbox" type="checkbox" id="pw_autoscroll_chk" checked="checked" />
-							<label for="pw_autoscroll_chk"></label>
+						<span class="pw-inline-check">
+							<span class="cbi-checkbox">
+								<input class="cbi-input-checkbox" type="checkbox" id="pw_autoscroll_chk" checked="checked" />
+								<label for="pw_autoscroll_chk"></label>
+							</span>
+							<label for="pw_autoscroll_chk"><%:Auto Scroll%></label>
 						</span>
-						<label for="pw_autoscroll_chk"><%:Auto Scroll%></label>
 					</span>
 				</div>
 			</div>
@@ -1152,7 +1240,7 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 					<div class="pw-log-toolbar-left">
 						<button type="button" class="btn cbi-button cbi-button-neutral" onclick="pwFetchRuntimeConfig(true)">↻ <%:Refresh%></button>
 						<button type="button" id="pw_rcfg_redact_btn" class="pw-bare-btn pw-pill pw-pill-green" style="cursor:pointer;padding:3px 10px;font-size:12px;" onclick="pwToggleRuntimeConfigRedact()">🔒 <%:AST Redacted (Safe to Share)%></button>
-						<input id="pw_rcfg_filter_inp" class="cbi-input-text" type="search" placeholder="<%:Search tag / domain / rule_set...%>" oninput="pwRenderRuntimeConfig()" autocomplete="off" style="min-width:190px;width:auto !important;margin:0 !important;" />
+						<input id="pw_rcfg_filter_inp" class="cbi-input-text" type="search" placeholder="<%:Search tag / domain / rule_set...%>" oninput="pwRenderRuntimeConfig()" autocomplete="off" />
 						<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:2px 9px;font-size:12px;" onclick="pwCopyRuntimeConfig()">📋 <%:Copy%></button>
 					</div>
 					<div class="pw-log-toolbar-right">
