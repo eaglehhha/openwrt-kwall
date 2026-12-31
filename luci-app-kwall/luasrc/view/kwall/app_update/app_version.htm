@@ -51,11 +51,14 @@ local pm_name = (api.detect_pkg_manager and api.detect_pkg_manager()) or "opkg"
 		font-size: 12px !important;
 		line-height: 1 !important;
 		border-radius: 7px !important;
-		display: inline-flex !important;
+		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		white-space: nowrap;
 		box-sizing: border-box;
+	}
+	.pw-pkg-head-actions > .cbi-button:empty {
+		display: none !important;
 	}
 	.pw-pkg-grid {
 		display: grid;
@@ -92,7 +95,7 @@ local pm_name = (api.detect_pkg_manager and api.detect_pkg_manager()) or "opkg"
 		min-width: 0;
 	}
 	.pw-pkg-mini-btn {
-		display: inline-flex !important;
+		display: inline-flex;
 		align-items: center;
 		gap: 3px;
 		padding: 1px 8px !important;
