@@ -84,6 +84,15 @@ local function copy_simple_shunt_rule()
 	end
 
 	uci_save(true, false)
+	if http.formvalue("ajax") == "1" then
+		http_write_json({
+			ok = true,
+			id = uid,
+			remarks = new_rmk,
+			redirect = api.url("simple_shunt_rules", uid) .. "?" .. from_q,
+		})
+		return
+	end
 	http.redirect(api.url("simple_shunt_rules", uid) .. "?" .. from_q)
 end
 

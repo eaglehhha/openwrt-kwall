@@ -8,7 +8,7 @@ local node_on = (api.uci_get_c("@global[0]", "log_node") ~= "0")
 local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r112" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r113" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",

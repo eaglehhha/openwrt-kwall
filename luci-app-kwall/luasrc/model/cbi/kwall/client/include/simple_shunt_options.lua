@@ -521,7 +521,7 @@ o.cfgvalue = function(self, section)
 		end
 	end
 	return string.format(
-		'<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;"><a href="%s" class="pw-shunt-rule-link" data-rid="%s" onclick="if(window.pwOpenShuntDrawer&&!event.ctrlKey&&!event.metaKey){window.pwOpenShuntDrawer(\'%s\',false);return false;}" style="font-weight:600;">%s</a>%s</div><div class="pw-shunt-rule-sum" style="font-size:12px;opacity:0.75;margin-top:2px;white-space:normal;">%s</div>',
+		'<div class="pw-shunt-rule-cell"><div class="pw-shunt-rule-head"><a href="%s" class="pw-shunt-rule-link" data-rid="%s" onclick="if(window.pwOpenShuntDrawer&&!event.ctrlKey&&!event.metaKey){window.pwOpenShuntDrawer(\'%s\',false);return false;}">%s</a>%s</div><div class="pw-shunt-rule-sum">%s</div></div>',
 		edit_href, pcdata(section), pcdata(section), title, badges, summary
 	)
 end
