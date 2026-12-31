@@ -1962,26 +1962,43 @@ kwl_mono_ms() {
 
 kwl_proc_port_listening() {
 	local port="$1"
+	local proto="${2:-tcp}"
 	case "$port" in ''|*[!0-9]*) return 1 ;; esac
-	[ -r /proc/net/tcp ] || [ -r /proc/net/udp ] || return 1
 	local hex_p
 	hex_p="$(printf '%04X' "$port" 2>/dev/null)" || return 1
-	awk -v hp=":${hex_p}$" '
-		FNR > 1 {
-			if (toupper($2) ~ hp) { found = 1; exit }
-		}
-		END { exit(found ? 0 : 1) }
-	' /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6 2>/dev/null
+	if [ "$proto" = "udp" ]; then
+		[ -r /proc/net/udp ] || [ -r /proc/net/udp6 ] || return 1
+		awk -v hp=":${hex_p}$" '
+			FNR > 1 && toupper($4) == "07" && toupper($2) ~ hp { found = 1; exit }
+			END { exit(found ? 0 : 1) }
+		' /proc/net/udp /proc/net/udp6 2>/dev/null
+	else
+		[ -r /proc/net/tcp ] || [ -r /proc/net/tcp6 ] || return 1
+		awk -v hp=":${hex_p}$" '
+			FNR > 1 && toupper($4) == "0A" && toupper($2) ~ hp { found = 1; exit }
+			END { exit(found ? 0 : 1) }
+		' /proc/net/tcp /proc/net/tcp6 2>/dev/null
+	fi
+}
+
+kwl_is_single_proto_ready() {
+	local port="$1"
+	local single_proto="$2"
+	if [ "$(check_port_exists "$port" "$single_proto")" != "0" ]; then
+		return 0
+	fi
+	kwl_proc_port_listening "$port" "$single_proto"
 }
 
 kwl_is_port_ready() {
 	local port="$1"
 	local proto="${2:-tcp,udp}"
 	case "$port" in ''|*[!0-9]*|0) return 0 ;; esac
-	if [ "$(check_port_exists "$port" "$proto")" != "0" ]; then
-		return 0
+	if [ "$proto" = "tcp,udp" ]; then
+		kwl_is_single_proto_ready "$port" "tcp" && kwl_is_single_proto_ready "$port" "udp"
+		return $?
 	fi
-	kwl_proc_port_listening "$port"
+	kwl_is_single_proto_ready "$port" "$proto"
 }
 
 wait_core_ready() {
@@ -1989,9 +2006,14 @@ wait_core_ready() {
 	local max_ticks="${KWALL_CORE_READY_MAX_TICKS:-200}"
 	case "$max_ticks" in ''|*[!0-9]*) max_ticks=200 ;; esac
 	local act_tun="$(get_cache_var "ACTIVE_TUN_MODE")"
-	local need_redir=0
+	local need_redir=0 redir_protos="tcp,udp"
 	if [ "$act_tun" != "tun_full" ] && [ -n "${REDIR_PORT:-}" ]; then
 		need_redir=1
+		if [ "$act_tun" = "tun_hybrid" ] || [ "${UDP_PROXY_MODE:-proxy}" = "disable" ]; then
+			redir_protos="tcp"
+		elif [ "${TCP_PROXY_MODE:-proxy}" = "disable" ]; then
+			redir_protos="udp"
+		fi
 	fi
 	local dns_p="$(get_cache_var "ACL_default_dns_port")"
 	local tick=0
@@ -2000,7 +2022,7 @@ wait_core_ready() {
 		if [ -n "$act_tun" ] && ! ip link show kwl-tun >/dev/null 2>&1; then
 			ok_data=0
 		fi
-		if [ "$need_redir" = "1" ] && ! kwl_is_port_ready "$REDIR_PORT" "tcp,udp"; then
+		if [ "$need_redir" = "1" ] && ! kwl_is_port_ready "$REDIR_PORT" "$redir_protos"; then
 			ok_data=0
 		fi
 		if [ -n "$dns_p" ] && ! kwl_is_port_ready "$dns_p" "tcp,udp"; then

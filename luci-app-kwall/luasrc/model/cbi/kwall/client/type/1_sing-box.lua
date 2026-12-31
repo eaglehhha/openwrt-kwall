@@ -77,11 +77,7 @@ o:value("_urltest", "── " .. translate("Virtual Combo") .. ": " .. (is_sb_ex
 o:value("_iface", "── " .. translate("Virtual Combo") .. ": " .. translate("Custom Interface"))
 o:value("custom_json", "── " .. translate("Advanced") .. ": " .. translate("Custom Outbound JSON"))
 
-local protocol_val = m:get(s.section, "protocol")
-local formvalue_proto = s.fields["protocol"]:formvalue(s.section)
-if formvalue_proto then
-	protocol_val = formvalue_proto
-end
+local protocol_val = api.cbi_preview_protocol(s, s1)
 
 local load_urltest_options = protocol_val == "_urltest"
 local load_iface_options = protocol_val == "_iface"

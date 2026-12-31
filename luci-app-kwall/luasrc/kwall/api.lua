@@ -13,6 +13,26 @@ datatypes = require "luci.cbi.datatypes"
 jsonc = require "luci.jsonc"
 i18n = require "luci.i18n"
 
+if not os.getenv("REQUEST_METHOD") then
+	local _ok_cfg, _lcfg = pcall(require, "luci.config")
+	local _lang = uci:get("luci", "main", "lang") or "auto"
+	if _lang == "auto" and _ok_cfg and _lcfg and _lcfg.main and _lcfg.main.auto_lang then
+		_lang = _lcfg.main.auto_lang
+	end
+	if _lang == "auto" then
+		_lang = i18n.default or "en"
+		for k in util.kspairs(uci:get_all("luci", "languages") or {}) do
+			if k:sub(1, 1) ~= "." and k ~= "en" then
+				_lang = k
+				break
+			end
+		end
+	end
+	if i18n.setlanguage then
+		pcall(i18n.setlanguage, _lang)
+	end
+end
+
 local _ok_xml, _luci_xml = pcall(require, "luci.xml")
 local _raw_pcdata = (_ok_xml and _luci_xml and _luci_xml.pcdata) or (util and util.pcdata)
 function pcdata(val)
@@ -2763,6 +2783,7 @@ function run_bg_pkg_batch_worker()
 
 		clear_bin_version_caches()
 		del_cache_var("SINGBOX_CLASH_API")
+		pcall(fs.remove, TMP_PATH .. "/hot_reload_snap.json")
 
 		if updated_self then
 			if fs.access("/etc/uci-defaults/luci-app-kwall") then
@@ -2789,9 +2810,9 @@ function run_bg_pkg_batch_worker()
 		end
 
 		local restart_delay = updated_self and "sleep 2; " or ""
-		if client_running or uci_get_c("@global[0]", "enabled") == "1" then
+		if client_running or uci_get_c("@global[0]", "enabled") == "1" or uci_get_c("@global[0]", "socks_enabled") == "1" then
 			append_log("正在平滑重启 KWall 服务加载最新组件...")
-			sys.call("(" .. restart_delay .. "/etc/init.d/kwall restart) </dev/null >/dev/null 2>&1 &")
+			sys.call("(" .. restart_delay .. "/etc/init.d/kwall restart pkg_upgrade) </dev/null >/dev/null 2>&1 &")
 		end
 		if server_running then
 			sys.call("(" .. restart_delay .. "/etc/init.d/kwall_server restart) </dev/null >/dev/null 2>&1 &")
@@ -3000,6 +3021,33 @@ function set_default_cbi()
 	end
 end
 
+-- Preview overrides cfgvalue only for the current GET render; POST rebuilds controls against real UCI values.
+function cbi_preview(option, key, choices)
+	local http = require "luci.http"
+	local section = option.section.section
+	if http.getenv("REQUEST_METHOD") ~= "GET" or http.formvalue("cbi.submit") then
+		return option:formvalue(section) or option:cfgvalue(section)
+	end
+	local value = http.formvalue("pw_" .. key)
+	if type(value) == "string" and (not choices or choices[value]) then
+		option.cfgvalue = function() return value end
+		return value, true
+	end
+	return option:cfgvalue(section)
+end
+
+function cbi_preview_protocol(s, parent)
+	local option = s.fields.protocol
+	local choices = {}
+	for _, key in ipairs(option.keylist or {}) do choices[key] = true end
+	local protocol, preview = cbi_preview(option, "protocol", choices)
+	if not choices[protocol] then protocol = option.keylist and option.keylist[1] or protocol end
+	if parent and type(parent.val) == "table" then
+		parent.val.protocol = protocol
+	end
+	return protocol, preview
+end
+
 function set_type_cbi(s)
 	local cbi = require "luci.cbi"
 	local s1 = s.parent
@@ -3106,6 +3154,16 @@ function set_type_cbi(s)
 end
 
 function type_cbi_section(s, s2)
+	if not s2.fields.protocol and s.fields and s.fields.type and type(s.fields.type.write) == "function" then
+		local type_option = s.fields.type
+		local write_type = type_option.write
+		function type_option.write(self, section, value)
+			if value == s2.type_name then
+				self.map:del(section, "protocol")
+			end
+			return write_type(self, section, value)
+		end
+	end
 	for i, v in ipairs(s2.children) do
 		local o = s2.children[i]
 		o.section = s

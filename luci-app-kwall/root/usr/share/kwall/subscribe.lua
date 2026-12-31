@@ -750,11 +750,22 @@ end
 local function split_uri_userinfo_host_query(raw_part)
 	local s = tostring(raw_part or "")
 	local qpos = s:find("?", 1, true)
-	local main_part = (qpos and s:sub(1, qpos - 1) or s):gsub("/+$", "")
+	local before_q = qpos and s:sub(1, qpos - 1) or s
 	local query_part = qpos and s:sub(qpos + 1) or ""
-	-- Split at the LAST '@' in main_part so passwords containing '@' are preserved intact
-	local user_part, host_part = main_part:match("^(.*)@([^@]+)$")
-	return user_part, (host_part or main_part), query_part
+	-- Match first '@' (so unencoded '/' in Base64 keys is preserved), then advance across any extra unencoded '@' before the host's '/' path
+	local user_part, endpoint = before_q:match("^([^@]*)@(.*)$")
+	if user_part then
+		while true do
+			local more = endpoint:match("^([^/?#]*)@")
+			if not more then break end
+			user_part = user_part .. "@" .. more
+			endpoint = endpoint:sub(#more + 2)
+		end
+		local host_part = (endpoint:match("^([^/]*)") or endpoint)
+		return user_part, host_part, query_part
+	end
+	local host_only = (before_q:match("^([^/]*)") or before_q)
+	return nil, host_only, query_part
 end
 
 local function decode_xhttp_extra_json(raw_extra)
@@ -878,24 +889,22 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			end
 		end
 		if not info then
-			-- vmess://base64(auto:uuid@host:port)?tfo=1&remark=xxx&&alterId=0&obfs=websocket&path=%2F&obfsParam=host (obfs ~= ws obfsParam={})
+			-- Payload: auto:uuid@host:port; vmess://<base64>?tfo=1&remark=xxx&alterId=0&obfs=websocket&path=%2F&obfsParam=host
 			if content:find("?", 1, true) then
 				info = {}
-				local Info = split(content:gsub("/%?", "?"), "%?")
-				local sp = split(base64Decode(Info[1]), "@")
-				local id_info = split(sp[1], ":")
+				local norm_c = content:gsub("/%?", "?")
+				local qpos = norm_c:find("?", 1, true)
+				local b64_part = norm_c:sub(1, qpos - 1)
+				local q_part = norm_c:sub(qpos + 1)
+				local dec_main = base64Decode(b64_part) or ""
+				local u_part, hp_part = dec_main:match("^(.*)@([^@]+)$")
+				local id_info = split(u_part or "", ":")
 				info.security = (#id_info > 1 and id_info[1] ~= "") and id_info[1] or "auto"
 				info.id = id_info[#id_info]
 
-				info.add, info.port = parse_host_port(sp[2], "443")
+				info.add, info.port = parse_host_port(hp_part or dec_main, "443")
 
-				local params = {}
-				for _, v in pairs(split(Info[2], '&')) do
-					local s = v:find("=", 1, true)
-					if s and s > 1 then
-						params[v:sub(1, s - 1)] = UrlDecode(v:sub(s + 1))
-					end
-				end
+				local params = parse_uri_query_params(q_part, false)
 				info.ps = params.remark or params.remarks
 				info.net = (params.obfs == "websocket") and "ws" or (params.obfs or "tcp")
 				info.path = params.path
@@ -1474,13 +1483,16 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 		if u_part then
 			local auth = u_part
 			local idx = auth:find(":", 1, true)
-			if not idx then --修正某些链接会把uuid和password之间的:进行编码
-				auth = UrlDecode(auth:gsub("%+", "%%2B"))
-				idx = auth:find(":", 1, true)
-			end
 			if idx then
 				result.uuid = UrlDecode(auth:sub(1, idx - 1):gsub("%+", "%%2B"))
 				result.password = UrlDecode(auth:sub(idx + 1):gsub("%+", "%%2B"))
+			else --修正某些链接会把uuid和password之间的:进行编码，避免二次UrlDecode破坏密码中的%xx
+				auth = UrlDecode(auth:gsub("%+", "%%2B"))
+				idx = auth:find(":", 1, true)
+				if idx then
+					result.uuid = auth:sub(1, idx - 1)
+					result.password = auth:sub(idx + 1)
+				end
 			end
 		end
 		local params = parse_uri_query_params(q_part, true)
@@ -1656,17 +1668,18 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			content = content:sub(1, idx_sp - 1)
 		end
 		result.remarks = UrlDecode(alias)
-		local query = split(content, "%?")
-		local Info = query[1]
+		local qpos = content:find("?", 1, true)
+		local Info = (qpos and content:sub(1, qpos - 1) or content):gsub("/+$", "")
+		local q_part = qpos and content:sub(qpos + 1) or ""
 		local base64_auth = false
 		if result.protocol == "socks" and not Info:find("@", 1, true) and not Info:find(":", 1, true) then
 			Info = base64Decode(UrlDecode(Info:gsub("%+", "%%2B")))
 			base64_auth = true
 		end
-		local auth, host_port = Info:match("^(.*)@(.*)$")
+		local auth, host_port, _ = split_uri_userinfo_host_query(Info)
 		host_port = host_port or Info
 		auth = auth or ""
-		if result.protocol == "socks" and not auth:find(":", 1, true) then
+		if result.protocol == "socks" and auth ~= "" and not auth:find(":", 1, true) then
 			auth = base64Decode(UrlDecode(auth:gsub("%+", "%%2B")))
 			base64_auth = true
 		end
@@ -1677,13 +1690,7 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			result.username = UrlDecode(result.username:gsub("%+", "%%2B"))
 			result.password = UrlDecode(result.password:gsub("%+", "%%2B"))
 		end
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1):gsub("%+", "%%2B"))
-			end
-		end
+		local params = parse_uri_query_params(q_part, true)
 		local port = result.protocol == "socks" and "1080" or (szType == "https" and "443" or "80")
 		result.address, result.port = parse_host_port(host_port, port)
 		result.transport = "tcp"
@@ -1718,17 +1725,9 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			content = content:sub(1, idx_sp - 1)
 		end
 		result.remarks = UrlDecode(alias)
-		local query = split(content, "%?")
-		local auth, host_port = query[1]:match("^(.-)@(.*)$")
-		host_port = host_port or query[1]
+		local auth, host_port, q_part = split_uri_userinfo_host_query(content)
 		auth = auth or ""
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1):gsub("%+", "%%2B"))
-			end
-		end
+		local params = parse_uri_query_params(q_part, true)
 		local sb_ext = api.is_singbox_extended()
 		local sb_tags_cur = has_singbox and (api.get_singbox_tags() or "") or ""
 		local public_key = params.publickey or params['public-key'] or params.public_key
@@ -1796,17 +1795,9 @@ local function processData(szType, content, add_mode, group, sub_cfg)
 			content = content:sub(1, idx_sp - 1)
 		end
 		result.remarks = UrlDecode(alias)
-		local query = split(content, "%?")
-		local auth, host_port = (query[1] or ""):match("^(.-)@(.*)$")
-		host_port = (host_port or query[1] or ""):gsub("/+$", "")
+		local auth, host_port, q_part = split_uri_userinfo_host_query(content)
 		auth = auth or ""
-		local params = {}
-		for _, v in pairs(split(query[2], '&')) do
-			local s = v:find("=", 1, true)
-			if s and s > 1 then
-				params[UrlDecode(v:sub(1, s - 1)):lower()] = UrlDecode(v:sub(s + 1):gsub("%+", "%%2B"))
-			end
-		end
+		local params = parse_uri_query_params(q_part, true)
 		if host_port ~= "" and host_port:lower() ~= "auto" and not host_port:lower():find("^auto:") then
 			result.address, result.port = parse_host_port(host_port, "2408")
 		end

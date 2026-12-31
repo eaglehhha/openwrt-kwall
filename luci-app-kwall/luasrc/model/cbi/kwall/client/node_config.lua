@@ -6,12 +6,12 @@ m.redirect = api.url("node_list")
 
 if not arg[1] or not m:get(arg[1]) then
 	luci.http.redirect(m.redirect)
-	return m
+	return
 end
 
 if m:get(arg[1], "protocol") == "_shunt" then
 	luci.http.redirect(api.url("simple_shunt") .. "?tab=rules")
-	return m
+	return
 end
 
 m:appendTemplate("/node_config/header", {section = arg[1]})

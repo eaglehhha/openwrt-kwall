@@ -6,10 +6,8 @@ m.redirect = api.url("server")
 
 if not arg[1] or not m:get(arg[1]) then
 	luci.http.redirect(m.redirect)
-	return m
+	return
 end
-
-m:appendTemplate("/server/config_header", {section = arg[1]})
 
 m:appendTemplate("/cbi/nodes_listvalue_com")
 

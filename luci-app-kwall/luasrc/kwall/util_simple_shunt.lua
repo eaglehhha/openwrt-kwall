@@ -3397,9 +3397,17 @@ function build_singbox_simple(ctx)
 
 		local network = nil
 		if r.network and r.network ~= "" and r.network ~= "tcp,udp" then
+			local net_seen = {}
 			network = {}
 			for w in tostring(r.network):gmatch("[^,]+") do
-				network[#network + 1] = w
+				w = api.trim(w):lower()
+				if (w == "tcp" or w == "udp") and not net_seen[w] then
+					net_seen[w] = true
+					network[#network + 1] = w
+				end
+			end
+			if #network == 0 or (net_seen.tcp and net_seen.udp) then
+				network = nil
 			end
 		end
 
@@ -3408,11 +3416,17 @@ function build_singbox_simple(ctx)
 			port_list, port_ranges = {}, {}
 			for w in api.trim(r.port):gmatch("[^,]+") do
 				w = api.trim(w):gsub("%-", ":")
-				local n = tonumber(w)
-				if n and n >= 1 and n <= 65535 then
-					port_list[#port_list + 1] = n
-				elseif w ~= "" then
-					port_ranges[#port_ranges + 1] = w
+				if w ~= "" then
+					local n = w:match("^%d+$") and tonumber(w) or nil
+					if n and n >= 1 and n <= 65535 then
+						port_list[#port_list + 1] = n
+					else
+						local a, b = w:match("^(%d+):(%d+)$")
+						a, b = tonumber(a), tonumber(b)
+						if a and b and a >= 1 and b <= 65535 and a <= b then
+							port_ranges[#port_ranges + 1] = tostring(a) .. ":" .. tostring(b)
+						end
+					end
 				end
 			end
 			if #port_list == 0 then port_list = nil end
