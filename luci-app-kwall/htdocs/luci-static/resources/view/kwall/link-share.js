@@ -1,14 +1,7 @@
 /* KWall Node Share URI Encoder/Decoder & QR Generator */
 	const _lsmCfg = () => window.KW_LSM_CFG || {};
 	const _lsmI18n = (k, fb) => ((_lsmCfg().i18n && _lsmCfg().i18n[k]) || fb || "");
-	let has_singbox = _lsmCfg().has_singbox || "";
-	let has_hysteria2 = _lsmCfg().has_hysteria2 || "";
-	let ss_type = _lsmCfg().ss_type || "";
-	let trojan_type = _lsmCfg().trojan_type || "";
-	let vmess_type = _lsmCfg().vmess_type || "";
-	let vless_type = _lsmCfg().vless_type || "";
-	let hysteria2_type = _lsmCfg().hysteria2_type || "";
-	let other_type = _lsmCfg().other_type || "";
+	const _hasSingbox = () => (_lsmCfg()._hasSingbox() !== false && _lsmCfg()._hasSingbox() !== 0);
 
 	function padright(str, cnt, pad) {
 		return str + Array(cnt + 1).join(pad);
@@ -597,8 +590,9 @@
 			var v_username = opt.get(dom_prefix + "uuid");
 			var v_password = opt.get(dom_prefix + "password");
 			var v_port = opt.get(dom_prefix + "port");
+			var _tuic_pw = (v_password && v_password.value) ? (":" + encodeURIComponent(v_password.value)) : "";
 			url = encodeURIComponent(v_username.value) +
-				":" + encodeURIComponent(v_password.value) +
+				_tuic_pw +
 				"@" + _address +
 				":" + v_port.value + "?";
 
@@ -610,6 +604,9 @@
 			params += opt.query("udp_relay_mode", dom_prefix + "tuic_udp_relay_mode");
 			params += opt.query("allowinsecure", dom_prefix + "tls_allowInsecure");
 			params += opt.query("pcs", dom_prefix + "tls_pinSHA256");
+			if (opt.get(dom_prefix + "ech")?.checked) {
+				params += opt.query("ech", dom_prefix + "ech_config");
+			}
 
 			params += "#" + encodeURIComponent(v_alias.value);
 			if (params[0] == "&") {
@@ -818,25 +815,26 @@
 
 	function exportUrl(btn, urlname, sid) {
 		var url = buildUrl(btn, urlname, sid);
-		if (url) {
-			var textarea = document.createElement("textarea");
-			textarea.textContent = url;
-			textarea.style.position = "fixed";
-			document.body.appendChild(textarea);
-			textarea.select();
-			try {
-				var s = document.getElementById(urlname + "-status");
-				if (!s) {
-					alert("Never");
-					return false;
-				}
-				document.execCommand("copy"); // Security exception may be thrown by some browsers.
-				s.innerHTML = "<span class='pw-text-ok'>" + _lsmI18n("copy_ok") + "</span>";
-			} catch (ex) {
-				s.innerHTML = "<span class='pw-text-danger'>" + _lsmI18n("copy_fail") + "</span>";
-			} finally {
-				document.body.removeChild(textarea);
-			}
+		if (!url) return false;
+		var s = document.getElementById(urlname + "-status");
+		if (!s) return false;
+		var done = function (ok) {
+			s.innerHTML = ok
+				? ("<span class='pw-text-ok'>" + _lsmI18n("copy_ok") + "</span>")
+				: ("<span class='pw-text-danger'>" + _lsmI18n("copy_fail") + "</span>");
+		};
+		if (typeof window.pwCopyTextFallback === "function") {
+			window.pwCopyTextFallback(url, done);
+		} else {
+			var ta = document.createElement("textarea");
+			ta.value = url;
+			ta.style.cssText = "position:fixed;left:-9999px;opacity:0;";
+			document.body.appendChild(ta);
+			ta.select();
+			var ok = false;
+			try { ok = document.execCommand("copy"); } catch (e) {}
+			document.body.removeChild(ta);
+			done(ok);
 		}
 	}
 
@@ -1007,7 +1005,7 @@
 				pluginOpts = pluginParams.join(";");
 			}
 
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 				opt.set(dom_prefix + 'protocol', "shadowsocks");
@@ -1028,7 +1026,7 @@
 				"2022-blake3-aes-128-gcm":1, "2022-blake3-aes-256-gcm":1, "2022-blake3-chacha20-poly1305":1
 			};
 			if (method && !_supportedSs[method]) {
-				s.innerHTML = "<font color='red'>" + (_lsmI18n("deprecated_cipher") || "Deprecated cipher:") + " " + method + "</font>";
+				var _errSp = document.createElement("span"); _errSp.className = "pw-text-danger"; _errSp.textContent = (_lsmI18n("deprecated_cipher") || "Deprecated cipher:") + " " + method; s.innerHTML = ""; s.appendChild(_errSp);
 				if (window.pwToast) window.pwToast("⚠ " + (_lsmI18n("deprecated_cipher") || "Deprecated cipher:") + " " + method, "warn");
 				return false;
 			}
@@ -1100,7 +1098,7 @@
 			}
 		}
 		if (link_type === "trojan") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 				opt.set(dom_prefix + 'protocol', "trojan");
@@ -1217,7 +1215,7 @@
 			var rawVmRest = (link.slice(link.indexOf("://") + 3) || "").trim();
 			var preQueryVm = rawVmRest.split(/[?#]/)[0] || "";
 			var sstr = preQueryVm.indexOf("@") !== -1 ? "" : b64DecodeUnicode(rawVmRest.replace(/#.*/, "").trim());
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			} else {
@@ -1378,7 +1376,7 @@
 			opt.set(dom_prefix + 'finalmask', ssm.fm || "");
 		}
 		if (link_type === "vless") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 			} else {
 				return;
@@ -1396,7 +1394,7 @@
 				var queryParams = query[1];
 				var queryArray = queryParams.split('&');
 				var params;
-				for (i = 0; i < queryArray.length; i++) {
+				for (var i = 0; i < queryArray.length; i++) {
 					var _eqIdx = queryArray[i].indexOf('=');
 					if (_eqIdx > 0) {
 						var _qk = decodeURIComponent(queryArray[i].slice(0, _eqIdx));
@@ -1521,7 +1519,7 @@
 				var queryParams = query[1];
 				var queryArray = queryParams.split('&');
 				var params;
-				for (i = 0; i < queryArray.length; i++) {
+				for (var i = 0; i < queryArray.length; i++) {
 					var _eqIdx = queryArray[i].indexOf('=');
 					if (_eqIdx > 0) {
 						var _qk = decodeURIComponent(queryArray[i].slice(0, _eqIdx));
@@ -1563,7 +1561,7 @@
 			}
 		}
 		if (link_type === "tuic") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			}
@@ -1593,7 +1591,7 @@
 				var queryParams = query[1];
 				var queryArray = queryParams.split('&');
 				var params;
-				for (i = 0; i < queryArray.length; i++) {
+				for (var i = 0; i < queryArray.length; i++) {
 					var _eqIdx = queryArray[i].indexOf('=');
 					if (_eqIdx > 0) {
 						var _qk = decodeURIComponent(queryArray[i].slice(0, _eqIdx)).toLowerCase();
@@ -1613,12 +1611,14 @@
 				!((queryParam.allowinsecure ?? '0') === '0' && (queryParam.insecure ?? '0') === '0' && (queryParam.allow_insecure ?? '0') === '0')
 			);
 			opt.set(dom_prefix + 'tls_pinSHA256', queryParam.pcs || queryParam.pinSHA256 || '');
+			opt.set(dom_prefix + 'ech', !!queryParam.ech);
+			opt.set(dom_prefix + 'ech_config', queryParam.ech || '');
 			if (hash) {
 				opt.set('remarks', decodeURIComponent(hash.substr(1)));
 			}
 		}
 		if (link_type === "anytls") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			}
@@ -1638,7 +1638,7 @@
 				var queryParams = query[1];
 				var queryArray = queryParams.split('&');
 				var params;
-				for (i = 0; i < queryArray.length; i++) {
+				for (var i = 0; i < queryArray.length; i++) {
 					var _eqIdx = queryArray[i].indexOf('=');
 					if (_eqIdx > 0) {
 						var _qk = decodeURIComponent(queryArray[i].slice(0, _eqIdx)).toLowerCase();
@@ -1698,7 +1698,7 @@
 				var queryParams = query[1];
 				var queryArray = queryParams.split('&');
 				var params;
-				for (i = 0; i < queryArray.length; i++) {
+				for (var i = 0; i < queryArray.length; i++) {
 					var _eqIdx = queryArray[i].indexOf('=');
 					if (_eqIdx > 0) {
 						var _qk = decodeURIComponent(queryArray[i].slice(0, _eqIdx));
@@ -1722,7 +1722,7 @@
 			}
 		}
 		if (link_type === "wireguard") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			} else {
@@ -1772,7 +1772,7 @@
 		}
 
 		if (link_type === "socks" || link_type === "socks5" || link_type === "socks5h" || link_type === "http" || link_type === "https") {
-			if (has_singbox) {
+			if (_hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			} else {
@@ -1858,7 +1858,7 @@
 			var hasExtMasque = !!opt.get("singbox_masque_network");
 			var public_key = queryParam.publickey || queryParam['public-key'] || queryParam.public_key || '';
 			var warp = !!public_key || !!queryParam.license || m.hostname === 'auto';
-			if ((hasExtMasque || !warp) && has_singbox) {
+			if ((hasExtMasque || !warp) && _hasSingbox()) {
 				dom_prefix = "singbox_";
 				opt.set('type', "sing-box");
 			} else {
@@ -1896,7 +1896,7 @@
 			}
 		}
 
-		if (link_type === "warp" && has_singbox) {
+		if (link_type === "warp" && _hasSingbox()) {
 			var content = link_split[1];
 			var atIdx = content.indexOf('@');
 			var auth = atIdx >= 0 ? content.substr(0, atIdx) : '';

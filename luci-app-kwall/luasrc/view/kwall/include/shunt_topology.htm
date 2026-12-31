@@ -826,7 +826,7 @@ html[data-pw-dark="1"] .pw-tp-wrap {
 	document.addEventListener("DOMContentLoaded", function() {
 		setTimeout(function() { if (isTopoVisible()) window.pwTopoRefresh(true); }, 60);
 		var _pwTopoTimer = setInterval(function() {
-			if (isTopoVisible()) window.pwTopoRefresh(false);
+			if (!document.hidden && isTopoVisible()) window.pwTopoRefresh(false);
 		}, 5000);
 		window.addEventListener("pagehide", function() {
 			if (_pwTopoTimer) { clearInterval(_pwTopoTimer); _pwTopoTimer = null; }

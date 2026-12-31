@@ -391,7 +391,7 @@ local sub_count = tonumber(self.sub_count) or 0
 					+ '<span>🌐 <%:Dynamic Regional & AI Pool Matrix%></span>'
 					+ '<span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">'
 					+ '<button type="button" class="btn cbi-button cbi-button-neutral" style="margin:0 !important;padding:2px 9px;font-size:11.5px;" onclick="window.pwVerifyAiPoolExits && window.pwVerifyAiPoolExits(this)" title="<%:Probes real exit IPs of top AI pool candidates and automatically evicts mislabeled HK/CN nodes%>">🛡 <%:Verify AI Pool Exits%></button>'
-					+ '<a href="<%=api.url("simple_shunt")%>" style="font-size:12px;font-weight:600;text-decoration:underline;"><%:Open Shunt Pipeline%> →</a>'
+					+ '<a href="<%=api.url("simple_shunt")%>?tab=rules" style="font-size:12px;font-weight:600;text-decoration:underline;"><%:Open Shunt Pipeline%> →</a>'
 					+ '</span></div>'
 					+ '<div class="pw-ov-pool-grid">';
 				pools.forEach(function(p) {

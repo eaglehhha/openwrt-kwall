@@ -68,9 +68,9 @@ end
 <% if need_sort then -%>
 <script src="<%=resource%>/view/<%=appname%>/Sortable.min.js?v=<%=pcdata(api.get_version())%>"></script>
 <% end -%>
-<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r109"></script>
+<script src="<%=resource%>/view/<%=appname%>/node_list_sort.js?v=<%=pcdata(api.get_version())%>.r110"></script>
 <script src="<%=resource%>/view/<%=appname%>/qrcode.min.js?v=<%=pcdata(api.get_version())%>"></script>
-<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r109"></script>
+<script src="<%=resource%>/view/<%=appname%>/link-share.js?v=<%=pcdata(api.get_version())%>.r110"></script>
 
 <style>
 /* Scoped strictly to #node_list so other CBI tables stay untouched */
@@ -4056,7 +4056,7 @@ tr.pw-row-hidden {
 			if (normalCount === 0) {
 				emptyGuideHtml = '<div class="cbi-section-node pw-pad-node" style="padding-bottom:0;"><div class="alert-message notice pw-inline-alert">' +
 					'<div class="pw-alert-body"><b><%:No proxy nodes imported yet%></b>：<%:Click "Add the node via the link" above to paste a subscription URL, share links, or Clash YAML, or go to%> ' +
-					'<a href="<%=api.url("node_list")%>?tab=subscribe" onclick="if(window.pwSwitchNodeMgrTab){return window.pwSwitchNodeMgrTab(\'subscribe\');}" style="font-weight:600;text-decoration:underline;"><%:Node Subscribe%></a>.</div>' +
+					'<a href="<%=api.url("node_list")%>?tab=overview" onclick="if(window.pwSwitchNodeMgrTab){return window.pwSwitchNodeMgrTab(\'subscribe\');}" style="font-weight:600;text-decoration:underline;"><%:Node Subscribe%></a>.</div>' +
 					'</div></div>';
 			}
 

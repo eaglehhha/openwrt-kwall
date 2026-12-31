@@ -8,7 +8,7 @@ local node_on = (api.uci_get_c("@global[0]", "log_node") ~= "0")
 local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 -%>
 <%+header%>
-<% local _pw_ver = pcdata(api.get_version()) .. ".r109" -%>
+<% local _pw_ver = pcdata(api.get_version()) .. ".r110" -%>
 <script type="text/javascript">
 	window.KW_GSEARCH_I18N = {
 		btn: "<%:Search Settings%>",
@@ -5183,7 +5183,7 @@ local dns_on = (api.uci_get_c("@global[0]", "log_chinadns_ng") == "1")
 					} else if (r.fix_action === "pin_proxy") {
 						fixBtn = ' <button type="button" class="btn cbi-button cbi-button-action" style="margin:0 !important;padding:1px 8px;font-size:11px;" data-kind="domain" data-val="' + pwEsc(rootDom) + '" data-pol="proxy" data-mode="suffix" onclick="pwExecQuickPinEl(this, false);setTimeout(window.pwRunMatrixSelfCheck,1100);">→ <%:Pin Proxy%></button>';
 					} else if (r.fix_action === "open_shunt") {
-						fixBtn = ' <a class="btn cbi-button cbi-button-action" href="<%=api.url("simple_shunt")%>" style="margin:0 !important;padding:1px 8px;font-size:11px;text-decoration:none;">⚡ <%:Open Simple Shunt%></a>';
+						fixBtn = ' <a class="btn cbi-button cbi-button-action" href="<%=api.url("simple_shunt")%>?tab=rules" style="margin:0 !important;padding:1px 8px;font-size:11px;text-decoration:none;">⚡ <%:Open Simple Shunt%></a>';
 					}
 
 					html += '<tr class="tr cbi-section-table-row cbi-rowstyle-' + (idx % 2 + 1) + '">'

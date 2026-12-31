@@ -1,7 +1,7 @@
 local api = require "luci.kwall.api"
 api.set_default_cbi()
 
-m = Map(api.s_config)
+local m = Map(api.s_config)
 m.redirect = api.url("server")
 
 if not arg[1] or not m:get(arg[1]) then
@@ -9,11 +9,11 @@ if not arg[1] or not m:get(arg[1]) then
 	return m
 end
 
-s = m:section(NamedSection, arg[1], "user", translate("User Config"))
+local s = m:section(NamedSection, arg[1], "user", translate("User Config"))
 s.addremove = false
 s.dynamic = false
 
-o = s:option(Value, "username", translate("Username"))
+local o = s:option(Value, "username", translate("Username"))
 o.datatype = "maxlength(64)"
 o.rmempty = false
 function o.validate(self, value, section)

@@ -876,14 +876,6 @@ html[data-darkmode="true"] .pw-toast-link {
 	to { opacity: 1; transform: translateY(0); }
 }
 
-/* Inline two-tap confirm state on buttons */
-.btn.cbi-button.pw-inline-confirming,
-button.pw-inline-confirming {
-	background: #dc2626 !important;
-	border-color: #dc2626 !important;
-	color: #ffffff !important;
-	font-weight: 700 !important;
-}
 
 /* Viewport-Bottom Floating Batch Node Selection Bar */
 .pw-batch-float-bar {

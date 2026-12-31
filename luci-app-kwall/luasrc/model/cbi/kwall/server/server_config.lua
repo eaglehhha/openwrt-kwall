@@ -26,7 +26,7 @@ local types_dir = "/usr/lib/lua/luci/model/cbi/" .. api.appname .. "/server/type
 s.val = m:get(arg[1]) or {}
 s.val["type"] = "sing-box"
 
-o = s:option(Flag, "enable", translate("Enable"))
+local o = s:option(Flag, "enable", translate("Enable"))
 o.default = "1"
 o.rmempty = false
 
@@ -52,19 +52,29 @@ o.write = function(self, section)
 	end
 end
 
+if not api.fs.access(types_dir) then
+	local info = debug and debug.getinfo and debug.getinfo(1, "S")
+	local src = info and info.source and info.source:match("^@(.+)/[^/]+$")
+	if src then types_dir = src .. "/type/" end
+end
 local type_table = {}
-for filename in api.fs.dir(types_dir) do
-	if filename:match("^%d+_") then
-		table.insert(type_table, filename)
+local type_iter = api.fs.dir(types_dir)
+if type_iter then
+	for filename in type_iter do
+		if filename:match("^%d+_") then
+			table.insert(type_table, filename)
+		end
 	end
 end
 table.sort(type_table, function(a, b)
 	return tonumber(a:match("^%d+")) < tonumber(b:match("^%d+"))
 end)
 
-for index, value in ipairs(type_table) do
+for _, value in ipairs(type_table) do
 	local p_func = loadfile(types_dir .. value)
-	setfenv(p_func, getfenv(1))(m, s)
+	if p_func then
+		setfenv(p_func, getfenv(1))(m, s)
+	end
 end
 
 m:appendTemplate("/server/config_footer", {section = arg[1]})
