@@ -1232,7 +1232,26 @@ end
 	.pw-chain-kv-val {
 		text-align: right;
 		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		word-break: break-all;
+		overflow-wrap: break-word;
+		word-break: normal;
+		min-width: 0;
+	}
+	.pw-chain-copy-wrap {
+		display: inline-flex;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 4px;
+		max-width: 100%;
+		min-width: 0;
+	}
+	.pw-chain-copy-wrap > .pw-priv-blur {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		min-width: 0;
+	}
+	.pw-chain-copy-wrap > button.pw-bare-btn {
+		flex-shrink: 0;
 	}
 	.pw-ul-pill-btn {
 		cursor: pointer;
@@ -2264,8 +2283,8 @@ end
 						+ '<span class="pw-pill pw-pill-blue" style="font-size:10.5px;">' + escHtml(entry.dns_mode === "direct_dns" ? "<%:Direct DNS Resolved%>" : "<%:Direct IP%>") + '</span>'
 						+ '</div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Entry Node%></span><span class="pw-chain-kv-val" style="font-family:inherit;font-weight:600;">' + escHtml(entry.remarks || "--") + (entry.protocol ? (' <span style="opacity:0.68;">(' + escHtml(entry.protocol) + ')</span>') : '') + '</span></div>'
-						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Server Host%></span><span class="pw-chain-kv-val"><span class="pw-priv-blur">' + escHtml(eHostPort) + '</span>' + (entry.host ? (' <button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(eHostPort) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Entry Host\')" title="<%:Copy%>">📋</button>') : '') + '</span></div>'
-						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Entry IP%></span><span class="pw-chain-kv-val" style="font-weight:700;">' + (entry.ip ? ('<span class="pw-priv-blur">' + escHtml(entry.ip) + '</span> <button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(entry.ip) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Entry IP\')" title="<%:Copy%>">📋</button>') : '--') + '</span></div>'
+						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Server Host%></span><span class="pw-chain-kv-val"><span class="pw-chain-copy-wrap"><span class="pw-priv-blur" title="' + escHtml(eHostPort) + '">' + escHtml(eHostPort) + '</span>' + (entry.host ? ('<button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(eHostPort) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Entry Host\')" title="<%:Copy%>">📋</button>') : '') + '</span></span></div>'
+						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Entry IP%></span><span class="pw-chain-kv-val" style="font-weight:700;">' + (entry.ip ? ('<span class="pw-chain-copy-wrap"><span class="pw-priv-blur">' + escHtml(entry.ip) + '</span><button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(entry.ip) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Entry IP\')" title="<%:Copy%>">📋</button></span>') : '--') + '</span></div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Entry Region%></span><span class="pw-chain-kv-val" style="font-family:inherit;">' + eFlagHtml + escHtml(eLoc) + '</span></div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Entry ASN / ISP%></span><span class="pw-chain-kv-val" style="font-family:inherit;"><span class="pw-priv-blur">' + escHtml(eIsp) + '</span></span></div>'
 						+ (entry.iface ? ('<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Bound Interface%></span><span class="pw-chain-kv-val">' + escHtml(entry.iface) + '</span></div>') : '')
@@ -2278,7 +2297,7 @@ end
 						+ '<span class="pw-pill ' + (xIp ? 'pw-pill-green' : 'pw-pill-slate') + '" style="font-size:10.5px;">' + escHtml(xIp ? "<%:Live Tunnel Verified%>" : "<%:Service Stopped%>") + '</span>'
 						+ '</div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Landing Hop%></span><span class="pw-chain-kv-val" style="font-family:inherit;font-weight:600;">' + escHtml(hops.length ? (hops[hops.length - 1].remarks || "--") : "--") + '</span></div>'
-						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Public Exit IP%></span><span class="pw-chain-kv-val" style="font-weight:700;">' + (xIp ? ('<span class="pw-priv-blur">' + escHtml(xIp) + '</span> <button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(xIp) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Exit IP\')" title="<%:Copy%>">📋</button>') : '--') + '</span></div>'
+						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Public Exit IP%></span><span class="pw-chain-kv-val" style="font-weight:700;">' + (xIp ? ('<span class="pw-chain-copy-wrap"><span class="pw-priv-blur">' + escHtml(xIp) + '</span><button type="button" class="pw-bare-btn" style="cursor:pointer;opacity:0.75;padding:0 3px;" data-cp="' + escHtml(xIp) + '" onclick="pwCopyChainText(this.getAttribute(\'data-cp\'), \'Exit IP\')" title="<%:Copy%>">📋</button></span>') : '--') + '</span></div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Exit Country%></span><span class="pw-chain-kv-val" style="font-family:inherit;">' + xFlagHtml + escHtml(xLoc) + '</span></div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Exit ISP%></span><span class="pw-chain-kv-val" style="font-family:inherit;"><span class="pw-priv-blur">' + escHtml(xIsp) + '</span></span></div>'
 						+ '<div class="pw-chain-kv"><span class="pw-chain-kv-lbl"><%:Topology%></span><span class="pw-chain-kv-val" style="font-family:inherit;">' + escHtml(res.arch_label || "--") + '</span></div>'
@@ -2872,7 +2891,7 @@ end
 						} else {
 							showLsToast("✓ <%:Saved%>: " + (res.target_remark || target), false);
 						}
-						if (res.node_label || res.target_remark) {
+						if ((res.node_label || res.target_remark) && scope !== "shunt_rule") {
 							var routeTxt = document.getElementById("pw_active_route_txt");
 							var nmEl = routeTxt && routeTxt.querySelector(".pw-ob-name");
 							var cleanRmk = String(res.target_remark || res.node_label || "")
@@ -2880,6 +2899,30 @@ end
 								.replace(/^.*?\s*→\s*/, "");
 							if (nmEl && cleanRmk) {
 								nmEl.textContent = cleanRmk;
+							}
+							var pickedNode = null;
+							if (lsData && Array.isArray(lsData.nodes)) {
+								for (var ni = 0; ni < lsData.nodes.length; ni++) {
+									if (lsData.nodes[ni] && lsData.nodes[ni].id === target) {
+										pickedNode = lsData.nodes[ni];
+										break;
+									}
+								}
+							}
+							var prEl = routeTxt && routeTxt.querySelector(".pw-ob-proto");
+							if (prEl && pickedNode && pickedNode.protocol) {
+								prEl.textContent = pickedNode.protocol;
+							}
+							var rtEl = routeTxt && routeTxt.querySelector(".pw-ob-rtt");
+							var nextMs = pickedNode ? Number(pickedNode.rtt || 0) : 0;
+							if (rtEl) {
+								if (nextMs > 0) {
+									rtEl.style.display = "";
+									rtEl.className = "pw-ob-rtt" + (nextMs > 280 ? " is-slow" : (nextMs >= 130 ? " is-mid" : ""));
+									rtEl.textContent = nextMs + " ms";
+								} else {
+									rtEl.style.display = "none";
+								}
 							}
 						}
 						if (scope === "global") {

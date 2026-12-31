@@ -164,9 +164,14 @@ end
 
 local function copy_node()
 	local section = http.formvalue("section")
+	local is_ajax = (http.formvalue("ajax") == "1")
 	local sec = section and uci_get(section)
 	if not sec or sec.protocol == "_shunt" then
-		http.redirect(api.url("node_list"))
+		if is_ajax then
+			http_write_json({ ok = false, message = "invalid_node" })
+		else
+			http.redirect(api.url("node_list"))
+		end
 		return
 	end
 	local uid = api.gen_random_char()
@@ -179,6 +184,14 @@ local function copy_node()
 	end
 	uci_set(uid, "add_mode", 1)
 	uci_save()
+	if is_ajax then
+		http_write_json({
+			ok = true,
+			id = uid,
+			redirect = api.url("node_config", uid),
+		})
+		return
+	end
 	http.redirect(api.url("node_config", uid))
 end
 

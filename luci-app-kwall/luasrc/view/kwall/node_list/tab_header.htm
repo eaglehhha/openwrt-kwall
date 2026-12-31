@@ -1165,6 +1165,11 @@ local sub_count = tonumber(self.sub_count) or 0
 						.then(function(r) { return r.json(); })
 						.then(function(res) {
 							if (res && res.ok) {
+								if (Array.isArray(window._pwOvSubsCache)) {
+									window._pwOvSubsCache = window._pwOvSubsCache.filter(function(item) { return item && item.id !== sid; });
+									var sbNow = document.getElementById("pw_nm_sub_badge");
+									if (sbNow) sbNow.textContent = String(window._pwOvSubsCache.length);
+								}
 								if (window.pwToast) window.pwToast("<%:Subscription deleted.%>", "ok");
 								if (typeof window.pwBumpStateRev === "function") window.pwBumpStateRev(); window.pwLoadNodeOverview(true);
 								if (window._pwNodeListLoaded && typeof window.pwRefreshNodeListInPlace === "function") {

@@ -1142,6 +1142,7 @@ stage_clean_crontab() {
 	if [ -f "$_src_cron" ]; then
 		sed -E \
 			-e "/\/etc\/init\.d\/${CONFIG}([[:space:]]|$)/d" \
+			-e "/\/usr\/share\/${CONFIG}\/app\.sh([[:space:]]|$)/d" \
 			-e "/$(echo "lua ${APP_PATH}/rule_update.lua log" | sed 's#\/#\\\/#g')/d" \
 			-e "/$(echo "lua ${APP_PATH}/subscribe.lua start" | sed 's#\/#\\\/#g')/d" \
 			"$_src_cron" > "$_stage_out" 2>/dev/null || : > "$_stage_out"

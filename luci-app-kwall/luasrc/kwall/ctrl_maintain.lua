@@ -307,8 +307,20 @@ local function save_auto_snapshot(reason, force_even_empty)
 		return nil
 	end
 	local snaps = list_local_snapshots()
-	for i = SNAPSHOT_MAX_KEEP + 1, #snaps do
-		api.remove(SNAPSHOT_DIR .. "/" .. snaps[i].name)
+	local manual_seen, auto_seen = 0, 0
+	for i = 1, #snaps do
+		local is_man = (snaps[i].reason == "manual")
+		if is_man then
+			manual_seen = manual_seen + 1
+			if manual_seen > SNAPSHOT_MAX_KEEP then
+				api.remove(SNAPSHOT_DIR .. "/" .. snaps[i].name)
+			end
+		else
+			auto_seen = auto_seen + 1
+			if auto_seen > SNAPSHOT_MAX_KEEP then
+				api.remove(SNAPSHOT_DIR .. "/" .. snaps[i].name)
+			end
+		end
 	end
 	return snap_name
 end
@@ -2220,8 +2232,24 @@ local function webdav_action()
 		return
 	elseif act == "upload" then
 		ensure_remote_dir()
-		local snap_name = save_auto_snapshot("cloud", true)
-		if not snap_name or not fs.access(SNAPSHOT_DIR .. "/" .. snap_name) then
+		local existing_files = {}
+		for _, bf in ipairs(backup_files) do
+			if fs.access(bf) then
+				existing_files[#existing_files + 1] = util.shellquote(bf)
+			end
+		end
+		if #existing_files == 0 then
+			http_write_json({ ok = false, message = i18n.translate("Failed to create local backup archive for upload.") })
+			return
+		end
+		local tmp_arc = string.format("/tmp/kwl_wd_upload_%d.tar.gz", os.time())
+		local version_file = "/tmp/kwall-version"
+		local version = (api.get_version() or ""):match("^([^-]+)") or ""
+		fs.writefile(version_file, version .. "\n")
+		local trc = luci.sys.call("tar -czf " .. util.shellquote(tmp_arc) .. " " .. table.concat(existing_files, " ") .. " -C /tmp kwall-version >/dev/null 2>&1")
+		api.remove(version_file)
+		if trc ~= 0 or not fs.access(tmp_arc) then
+			api.remove(tmp_arc)
 			http_write_json({ ok = false, message = i18n.translate("Failed to create local backup archive for upload.") })
 			return
 		end
@@ -2232,9 +2260,10 @@ local function webdav_action()
 			url = dir_url .. remote_name,
 			user = usr,
 			password = pwd,
-			upload_file = SNAPSHOT_DIR .. "/" .. snap_name,
+			upload_file = tmp_arc,
 			max_time = 45,
 		})
+		api.remove(tmp_arc)
 		if rc ~= 0 or hc < 200 or hc >= 300 then
 			http_write_json({
 				ok = false,

@@ -182,9 +182,19 @@ local function failover_status()
 		local eff_cc, is_ver, is_mis = api.get_node_effective_region(nid, rmk, loc_map)
 		local rtt_val = (rec and rec.rtt) or (srec and srec.rtt) or 0
 		local stg_val = (rec and rec.stage) or ((rtt_val > 0) and "http" or "")
+		local s_loss = (srec and tonumber(srec.loss_pct)) or 0
 		local use_srec = srec and srec.score and srec.score > 0 and stg_val ~= "tcp"
-		local sc_val = use_srec and srec.score or api.compute_fallback_smart_score(rtt_val, stg_val)
-		if stg_val == "fail" then sc_val = 0 end
+		local sc_val
+		if stg_val == "fail" then
+			sc_val = 0
+		elseif srec and (srec.degraded or s_loss >= 100 or (srec.score ~= nil and srec.score <= 0 and s_loss > 0)) then
+			sc_val = (s_loss >= 100 or not srec.score or srec.score <= 0) and 0 or srec.score
+		else
+			sc_val = use_srec and srec.score or api.compute_fallback_smart_score(rtt_val, stg_val)
+			if srec and srec.score and srec.score > 0 and s_loss > 0 and sc_val > srec.score then
+				sc_val = srec.score
+			end
+		end
 		entries[#entries + 1] = {
 			id = nid,
 			orig_idx = idx,

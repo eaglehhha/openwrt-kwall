@@ -354,6 +354,10 @@
 		syncThemeMetrics();
 		var kind = (type === 'ok' || type === 'warn' || type === 'err') ? type : 'info';
 		var icon = kind === 'ok' ? '✓' : (kind === 'err' ? '✕' : (kind === 'warn' ? '⚠' : 'ℹ'));
+		var cleanMsg = String(msg);
+		if (kind === 'ok') cleanMsg = cleanMsg.replace(/^\s*[✓✔]\s*(?:·\s*)?/, '');
+		else if (kind === 'err') cleanMsg = cleanMsg.replace(/^\s*[✕✖]\s*(?:·\s*)?/, '');
+		else if (kind === 'warn') cleanMsg = cleanMsg.replace(/^\s*⚠\ufe0f?\s*(?:·\s*)?/, '');
 		var item = document.createElement('div');
 		item.className = 'pw-toast is-' + kind;
 		var icSpan = document.createElement('span');
@@ -361,7 +365,7 @@
 		icSpan.textContent = icon;
 		var txtSpan = document.createElement('span');
 		txtSpan.style.flex = '1';
-		buildSmartToastContent(txtSpan, msg, opts);
+		buildSmartToastContent(txtSpan, cleanMsg, opts);
 		item.appendChild(icSpan);
 		item.appendChild(txtSpan);
 		toastStack.appendChild(item);

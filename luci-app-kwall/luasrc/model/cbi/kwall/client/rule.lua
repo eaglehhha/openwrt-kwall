@@ -15,10 +15,8 @@ local _req_tab = http.formvalue("tab") or ""
 local _is_submit = http.formvalue("cbi.submit")
 if _is_submit and _req_tab ~= "srs_view" and _req_tab ~= "rule_update" then
 	_req_tab = "rule_update"
-end
-if has_singbox and not _is_submit and _req_tab ~= "srs_view" and _req_tab ~= "rule_update" then
-	http.redirect(api.url("simple_shunt") .. "?tab=rules")
-	return SimpleForm("kwall")
+elseif _req_tab ~= "srs_view" and _req_tab ~= "rule_update" then
+	_req_tab = "srs_view"
 end
 
 api.set_default_cbi()
