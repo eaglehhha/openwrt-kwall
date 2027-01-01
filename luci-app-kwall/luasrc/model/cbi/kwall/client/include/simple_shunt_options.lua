@@ -215,7 +215,7 @@ if has_singbox then
 		if (st.singbox_db_bytes or 0) > 0 then
 			local kb = string.format("%.1f KB", st.singbox_db_bytes / 1024)
 			local dt = (st.singbox_db_mtime and st.singbox_db_mtime > 0) and os.date("%Y-%m-%d %H:%M", st.singbox_db_mtime) or "-"
-			parts[#parts + 1] = string.format("<span class='pw-pill pw-pill-green'>Sing-Box Cache: %s (%s)</span>", kb, dt)
+			parts[#parts + 1] = string.format("<span class='pw-pill pw-pill-green'>%s</span>", translatef("Sing-Box Cache: %s (%s)", kb, dt))
 		else
 			parts[#parts + 1] = string.format("<span class='pw-pill pw-pill-slate'>%s</span>", translate("Sing-Box cache builds automatically on first start"))
 		end

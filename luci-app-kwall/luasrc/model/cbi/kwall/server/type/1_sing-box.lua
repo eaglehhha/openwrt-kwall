@@ -70,8 +70,8 @@ local has_quic_support = (singbox_tags:find("with_quic") ~= nil)
 local has_upstream_masque = ((not is_sb_extended) and version_ge_1_15_0 and has_quic_support)
 
 o = s:option(ListValue, "protocol", translate("Protocol"))
-o:value("direct", "Direct")
-o:value("mixed", "Mixed")
+o:value("direct", translate("Direct"))
+o:value("mixed", translate("Mixed (HTTP + SOCKS5)"))
 o:value("socks", "Socks")
 o:value("http", "HTTP")
 o:value("shadowsocks", "Shadowsocks")
@@ -164,10 +164,10 @@ if has_quic_support then
 
 	o = s:option(ListValue, "hysteria2_bbr_profile", translate("BBR Congestion Profile"))
 	o.default = ""
-	o:value("", translate("Default") .. " (standard)")
-	o:value("conservative", "conservative")
-	o:value("standard", "standard")
-	o:value("aggressive", "aggressive")
+	o:value("", translate("Default") .. " (" .. translate("standard") .. ")")
+	o:value("conservative", translate("conservative"))
+	o:value("standard", translate("standard"))
+	o:value("aggressive", translate("aggressive"))
 	o:depends({ protocol = "hysteria2" })
 end
 
@@ -606,13 +606,13 @@ end
 if is_sb_extended then
 	o = s:option(Value, "limit_bandwidth", translate("Bandwidth Limit"),
 		translate("Optional total bidirectional speed cap with per-IP fair queueing (e.g. 50 mbps or 100 mbps). Leave blank for unlimited."))
-	o.placeholder = "e.g. 50 mbps"
+	o.placeholder = translate("e.g. 50 mbps")
 	o:depends({ custom = false })
 
 	o = s:option(Value, "limit_connections", translate("Max Concurrent Connections"),
 		translate("Optional active connection ceiling to protect router memory against connection floods. Leave blank for unlimited."))
 	o.datatype = "uinteger"
-	o.placeholder = "e.g. 512"
+	o.placeholder = translate("e.g. 512")
 	o:depends({ custom = false })
 end
 

@@ -1580,7 +1580,7 @@ local function shunt_rule_detail()
 	for _, item in ipairs(simple_util.SIMPLE_RULE_SETS or {}) do
 		rule_sets_catalog[#rule_sets_catalog + 1] = {
 			key = item.key,
-			label = item.label,
+			label = i18n.translate(item.label),
 			group = i18n.translate(item.group),
 		}
 	end

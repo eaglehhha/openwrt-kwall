@@ -8240,3 +8240,603 @@ msgstr "正在实测核验真实 DNS 与分流路径："
 
 msgid "Over 1,000 pinned items saved; consider .srs rule-sets for bulk lists to keep UCI fast."
 msgstr "已保存超 1,000 条固定条目；海量规则建议改用 .srs 规则集以保持 UCI 读写轻快。"
+
+msgid "From Share URL"
+msgstr "从分享链接导入"
+
+msgid "Build Share URL"
+msgstr "生成分享链接"
+
+msgid "Generate QRCode"
+msgstr "生成二维码"
+
+msgid "Export Config File"
+msgstr "导出配置文件"
+
+msgid "Paste Share URL Here"
+msgstr "在此粘贴分享链接"
+
+msgid "Invalid Share URL Format"
+msgstr "分享链接格式无效"
+
+msgid "Import Finished"
+msgstr "导入完成"
+
+msgid "Share URL to clipboard successfully."
+msgstr "分享链接已复制到剪贴板。"
+
+msgid "Share URL to clipboard unable."
+msgstr "无法复制分享链接到剪贴板。"
+
+msgid "Share URL is too long to generate a QR code."
+msgstr "分享链接过长，无法生成二维码。"
+
+msgid "Not a supported scheme:"
+msgstr "不支持的链接协议："
+
+msgid "Fatal on get option, please help in debug:"
+msgstr "读取配置项异常，请反馈调试信息："
+
+msgid "Deprecated Shadowsocks cipher rejected by Sing-Box (switch to aes-128-gcm / chacha20-ietf-poly1305 / 2022-blake3):"
+msgstr "Sing-Box 已弃用该 Shadowsocks 加密方式（请改用 aes-128-gcm / chacha20-ietf-poly1305 / 2022-blake3）："
+
+msgid "Auto (GitHub Raw when proxied, jsDelivr CDN when direct)"
+msgstr "自动（代理可用时走 GitHub Raw，直连时走 jsDelivr CDN）"
+
+msgid "jsDelivr CDN"
+msgstr "jsDelivr CDN（默认加速镜像）"
+
+msgid "jsDelivr CDN (Fastly)"
+msgstr "jsDelivr CDN（Fastly 节点）"
+
+msgid "jsDelivr CDN (Cloudflare)"
+msgstr "jsDelivr CDN（Cloudflare 节点）"
+
+msgid "GitHub Raw"
+msgstr "GitHub Raw（官方源）"
+
+msgid "Sing-Box Cache: %s (%s)"
+msgstr "Sing-Box 规则集缓存：%s（%s）"
+
+msgid "Auto Optimal: Match by Keywords"
+msgstr "自动优选：按节点关键字匹配"
+
+msgid "_urltest"
+msgstr "自动选择"
+
+msgid "_iface"
+msgstr "自定义接口"
+
+msgid "Applying configuration changes… %ds"
+msgstr "正在应用配置更改… %d 秒"
+
+msgid "Node duplicated."
+msgstr "节点已克隆。"
+
+msgid "TCP Only"
+msgstr "仅 TCP"
+
+msgid "UDP Only"
+msgstr "仅 UDP"
+
+msgid "HTTP/3 QUIC (Recommended)"
+msgstr "HTTP/3 QUIC（推荐）"
+
+msgid "HTTP/2 TLS (TCP Fallback)"
+msgstr "HTTP/2 TLS（TCP 回退）"
+
+msgid "Mixed (HTTP + SOCKS5)"
+msgstr "混合代理 (HTTP + SOCKS5)"
+
+msgid "conservative"
+msgstr "保守 (conservative)"
+
+msgid "standard"
+msgstr "标准 (standard)"
+
+msgid "aggressive"
+msgstr "激进 (aggressive)"
+
+msgid "e.g. 50 mbps"
+msgstr "例如：50 mbps"
+
+msgid "e.g. 512"
+msgstr "例如：512"
+
+msgid "Chained proxy works with Sing-Box nodes.<br>You can only use manual or imported nodes as chained nodes."
+msgstr "链式代理适用于 Sing-Box 节点。<br>仅支持选用手动创建或导入的常规节点作为前置代理节点。"
+
+msgid "Example: <code>^A && B && !C && D$</code><br>This means the node remark must start with A (^), include B, exclude C (!), and end with D ($).<br>Conditions are joined by <code>&&</code> (AND), and their order does not affect the result.<br>Multiple groups can be separated by <code>||</code> (OR), matching succeeds if any group matches.<br>Example: <code>A && B || C && D</code> means (A AND B) OR (C AND D)."
+msgstr "示例：<code>^A && B && !C && D$</code><br>表示节点备注须以 A 开头（^）、包含 B、不包含 C（!）且以 D 结尾（$）。<br>同组条件以 <code>&&</code>（与）连接，先后顺序不影响匹配结果。<br>多组条件可用 <code>||</code>（或）分隔，命中任一组即匹配成功。<br>例如：<code>A && B || C && D</code> 表示（A 且 B）或（C 且 D）。"
+
+msgid "Common & Regions"
+msgstr "常用与地区分流"
+
+msgid "AI Services"
+msgstr "AI 人工智能"
+
+msgid "Streaming & Media"
+msgstr "流媒体与影音"
+
+msgid "Social & Messaging"
+msgstr "社交与即时通讯"
+
+msgid "Gaming Platforms"
+msgstr "游戏平台"
+
+msgid "Cloud & Development"
+msgstr "云服务与开发"
+
+msgid "Finance & Payments"
+msgstr "金融与支付"
+
+msgid "Mainland China"
+msgstr "中国大陆服务"
+
+msgid "GeoIP · Services"
+msgstr "GeoIP · 常见服务"
+
+msgid "GeoIP · Regions"
+msgstr "GeoIP · 国家与地区"
+
+msgid "GeoSite · geolocation-cn (China, by geography)"
+msgstr "GeoSite · geolocation-cn（中国大陆 · 地理归属）"
+
+msgid "GeoSite · cn (China, broad)"
+msgstr "GeoSite · cn（中国大陆 · 广义域名）"
+
+msgid "GeoSite · tld-cn (China TLDs)"
+msgstr "GeoSite · tld-cn（中国大陆顶级域 .cn）"
+
+msgid "GeoSite · geolocation-!cn (Non-China)"
+msgstr "GeoSite · geolocation-!cn（非中国大陆 / 海外域名）"
+
+msgid "GeoSite · gfw (GFW List)"
+msgstr "GeoSite · gfw（GFW 列表）"
+
+msgid "GeoSite · private (LAN)"
+msgstr "GeoSite · private（私有局域网）"
+
+msgid "GeoSite · category-ads-all (Ads)"
+msgstr "GeoSite · category-ads-all（广告拦截合集）"
+
+msgid "GeoSite · category-scholar-!cn (Academic)"
+msgstr "GeoSite · category-scholar-!cn（海外学术与科研）"
+
+msgid "GeoSite · category-speedtest (Speedtest)"
+msgstr "GeoSite · category-speedtest（网络测速平台）"
+
+msgid "GeoSite · category-porn (Adult)"
+msgstr "GeoSite · category-porn（成人内容）"
+
+msgid "GeoSite · category-ai-!cn (AI Services)"
+msgstr "GeoSite · category-ai-!cn（海外 AI 服务合集）"
+
+msgid "GeoSite · openai (ChatGPT / OpenAI)"
+msgstr "GeoSite · openai（ChatGPT / OpenAI）"
+
+msgid "GeoSite · anthropic (Claude)"
+msgstr "GeoSite · anthropic（Claude）"
+
+msgid "GeoSite · google (Google / Gemini)"
+msgstr "GeoSite · google（Google / Gemini）"
+
+msgid "GeoSite · xai (Grok)"
+msgstr "GeoSite · xai（Grok / xAI）"
+
+msgid "GeoSite · perplexity"
+msgstr "GeoSite · perplexity（Perplexity AI）"
+
+msgid "GeoSite · huggingface"
+msgstr "GeoSite · huggingface（Hugging Face）"
+
+msgid "GeoSite · deepseek"
+msgstr "GeoSite · deepseek（DeepSeek 深度求索）"
+
+msgid "GeoSite · apple-intelligence"
+msgstr "GeoSite · apple-intelligence（Apple 智能）"
+
+msgid "GeoSite · category-media (Media)"
+msgstr "GeoSite · category-media（流媒体合集）"
+
+msgid "GeoSite · category-entertainment"
+msgstr "GeoSite · category-entertainment（综合娱乐平台）"
+
+msgid "GeoSite · youtube"
+msgstr "GeoSite · youtube（YouTube）"
+
+msgid "GeoSite · netflix"
+msgstr "GeoSite · netflix（Netflix 奈飞）"
+
+msgid "GeoSite · disney (Disney+)"
+msgstr "GeoSite · disney（Disney+ 迪士尼）"
+
+msgid "GeoSite · spotify"
+msgstr "GeoSite · spotify（Spotify 音乐）"
+
+msgid "GeoSite · tiktok"
+msgstr "GeoSite · tiktok（TikTok 海外版）"
+
+msgid "GeoSite · hbo (HBO Max)"
+msgstr "GeoSite · hbo（HBO Max）"
+
+msgid "GeoSite · primevideo (Prime Video)"
+msgstr "GeoSite · primevideo（Amazon Prime Video）"
+
+msgid "GeoSite · hulu"
+msgstr "GeoSite · hulu（Hulu）"
+
+msgid "GeoSite · twitch"
+msgstr "GeoSite · twitch（Twitch 直播）"
+
+msgid "GeoSite · bahamut (Taiwan)"
+msgstr "GeoSite · bahamut（巴哈姆特 · 台湾动画疯）"
+
+msgid "GeoSite · abema (Japan)"
+msgstr "GeoSite · abema（AbemaTV · 日本）"
+
+msgid "GeoSite · niconico (Japan)"
+msgstr "GeoSite · niconico（Niconico · 日本弹幕网）"
+
+msgid "GeoSite · dailymotion"
+msgstr "GeoSite · dailymotion（Dailymotion）"
+
+msgid "GeoSite · category-social-media-!cn"
+msgstr "GeoSite · category-social-media-!cn（海外社交媒体合集）"
+
+msgid "GeoSite · telegram"
+msgstr "GeoSite · telegram（Telegram 电报）"
+
+msgid "GeoSite · twitter (X)"
+msgstr "GeoSite · twitter（X / Twitter 推特）"
+
+msgid "GeoSite · facebook (Meta)"
+msgstr "GeoSite · facebook（Facebook / Meta）"
+
+msgid "GeoSite · instagram"
+msgstr "GeoSite · instagram（Instagram）"
+
+msgid "GeoSite · discord"
+msgstr "GeoSite · discord（Discord）"
+
+msgid "GeoSite · reddit"
+msgstr "GeoSite · reddit（Reddit）"
+
+msgid "GeoSite · whatsapp"
+msgstr "GeoSite · whatsapp（WhatsApp）"
+
+msgid "GeoSite · signal"
+msgstr "GeoSite · signal（Signal）"
+
+msgid "GeoSite · line"
+msgstr "GeoSite · line（LINE）"
+
+msgid "GeoSite · messenger"
+msgstr "GeoSite · messenger（Messenger）"
+
+msgid "GeoSite · linkedin"
+msgstr "GeoSite · linkedin（LinkedIn 领英）"
+
+msgid "GeoSite · category-games"
+msgstr "GeoSite · category-games（游戏平台合集）"
+
+msgid "GeoSite · category-games@cn (CN Direct)"
+msgstr "GeoSite · category-games@cn（游戏国服与国内下载直连）"
+
+msgid "GeoSite · steam"
+msgstr "GeoSite · steam（Steam）"
+
+msgid "GeoSite · playstation"
+msgstr "GeoSite · playstation（PlayStation / PSN）"
+
+msgid "GeoSite · xbox"
+msgstr "GeoSite · xbox（Xbox Live）"
+
+msgid "GeoSite · nintendo"
+msgstr "GeoSite · nintendo（Nintendo 任天堂）"
+
+msgid "GeoSite · epicgames"
+msgstr "GeoSite · epicgames（Epic Games）"
+
+msgid "GeoSite · ea (Electronic Arts)"
+msgstr "GeoSite · ea（EA 艺电）"
+
+msgid "GeoSite · blizzard"
+msgstr "GeoSite · blizzard（Blizzard 暴雪战网）"
+
+msgid "GeoSite · category-dev"
+msgstr "GeoSite · category-dev（开发者与技术平台合集）"
+
+msgid "GeoSite · github"
+msgstr "GeoSite · github（GitHub）"
+
+msgid "GeoSite · gitlab"
+msgstr "GeoSite · gitlab（GitLab）"
+
+msgid "GeoSite · docker"
+msgstr "GeoSite · docker（Docker 镜像与仓库）"
+
+msgid "GeoSite · cloudflare"
+msgstr "GeoSite · cloudflare（Cloudflare）"
+
+msgid "GeoSite · aws (Amazon Web Services)"
+msgstr "GeoSite · aws（Amazon AWS 云服务）"
+
+msgid "GeoSite · apple"
+msgstr "GeoSite · apple（Apple 苹果服务）"
+
+msgid "GeoSite · microsoft"
+msgstr "GeoSite · microsoft（Microsoft 微软服务）"
+
+msgid "GeoSite · category-finance"
+msgstr "GeoSite · category-finance（金融证券合集）"
+
+msgid "GeoSite · category-cryptocurrency"
+msgstr "GeoSite · category-cryptocurrency（加密货币与交易所）"
+
+msgid "GeoSite · paypal"
+msgstr "GeoSite · paypal（PayPal）"
+
+msgid "GeoSite · stripe"
+msgstr "GeoSite · stripe（Stripe）"
+
+msgid "GeoSite · baidu"
+msgstr "GeoSite · baidu（百度）"
+
+msgid "GeoSite · alibaba"
+msgstr "GeoSite · alibaba（阿里巴巴 / 淘宝 / 阿里云）"
+
+msgid "GeoSite · tencent"
+msgstr "GeoSite · tencent（腾讯 / 微信 / QQ）"
+
+msgid "GeoSite · bilibili"
+msgstr "GeoSite · bilibili（哔哩哔哩 B 站）"
+
+msgid "GeoSite · douyin"
+msgstr "GeoSite · douyin（抖音 / 字节跳动）"
+
+msgid "GeoSite · iqiyi"
+msgstr "GeoSite · iqiyi（爱奇艺）"
+
+msgid "GeoSite · youku"
+msgstr "GeoSite · youku（优酷）"
+
+msgid "GeoSite · netease (NetEase / 163 Music)"
+msgstr "GeoSite · netease（网易 / 网易云音乐）"
+
+msgid "GeoIP · cn (China)"
+msgstr "GeoIP · cn（中国大陆 IP）"
+
+msgid "GeoIP · private (LAN)"
+msgstr "GeoIP · private（私有局域网 IP）"
+
+msgid "GeoIP · telegram"
+msgstr "GeoIP · telegram（Telegram 服务器 IP）"
+
+msgid "GeoIP · google (Google / YouTube)"
+msgstr "GeoIP · google（Google / YouTube IP）"
+
+msgid "GeoIP · netflix"
+msgstr "GeoIP · netflix（Netflix 媒体 IP）"
+
+msgid "GeoIP · twitter (X)"
+msgstr "GeoIP · twitter（X / Twitter IP）"
+
+msgid "GeoIP · facebook (Meta)"
+msgstr "GeoIP · facebook（Facebook / Meta IP）"
+
+msgid "GeoIP · cloudflare"
+msgstr "GeoIP · cloudflare（Cloudflare CDN IP）"
+
+msgid "GeoIP · cloudfront (AWS CDN)"
+msgstr "GeoIP · cloudfront（AWS CloudFront CDN IP）"
+
+msgid "GeoIP · fastly (CDN)"
+msgstr "GeoIP · fastly（Fastly CDN IP）"
+
+msgid "GeoIP · tor"
+msgstr "GeoIP · tor（Tor 节点 IP）"
+
+msgid "GeoIP · hk"
+msgstr "GeoIP · hk（中国香港）"
+
+msgid "GeoIP · tw"
+msgstr "GeoIP · tw（中国台湾）"
+
+msgid "GeoIP · jp"
+msgstr "GeoIP · jp（日本）"
+
+msgid "GeoIP · sg"
+msgstr "GeoIP · sg（新加坡）"
+
+msgid "GeoIP · kr"
+msgstr "GeoIP · kr（韩国）"
+
+msgid "GeoIP · us"
+msgstr "GeoIP · us（美国）"
+
+msgid "GeoIP · gb"
+msgstr "GeoIP · gb（英国）"
+
+msgid "GeoIP · de"
+msgstr "GeoIP · de（德国）"
+
+msgid "GeoIP · fr"
+msgstr "GeoIP · fr（法国）"
+
+msgid "GeoIP · nl"
+msgstr "GeoIP · nl（荷兰）"
+
+msgid "GeoIP · ru"
+msgstr "GeoIP · ru（俄罗斯）"
+
+msgid "GeoIP · ca"
+msgstr "GeoIP · ca（加拿大）"
+
+msgid "GeoIP · au"
+msgstr "GeoIP · au（澳大利亚）"
+
+msgid "GeoIP · ae"
+msgstr "GeoIP · ae（阿联酋）"
+
+msgid "GeoIP · ar"
+msgstr "GeoIP · ar（阿根廷）"
+
+msgid "GeoIP · at"
+msgstr "GeoIP · at（奥地利）"
+
+msgid "GeoIP · be"
+msgstr "GeoIP · be（比利时）"
+
+msgid "GeoIP · br"
+msgstr "GeoIP · br（巴西）"
+
+msgid "GeoIP · ch"
+msgstr "GeoIP · ch（瑞士）"
+
+msgid "GeoIP · cz"
+msgstr "GeoIP · cz（捷克）"
+
+msgid "GeoIP · dk"
+msgstr "GeoIP · dk（丹麦）"
+
+msgid "GeoIP · es"
+msgstr "GeoIP · es（西班牙）"
+
+msgid "GeoIP · fi"
+msgstr "GeoIP · fi（芬兰）"
+
+msgid "GeoIP · id"
+msgstr "GeoIP · id（印度尼西亚）"
+
+msgid "GeoIP · ie"
+msgstr "GeoIP · ie（爱尔兰）"
+
+msgid "GeoIP · il"
+msgstr "GeoIP · il（以色列）"
+
+msgid "GeoIP · in"
+msgstr "GeoIP · in（印度）"
+
+msgid "GeoIP · it"
+msgstr "GeoIP · it（意大利）"
+
+msgid "GeoIP · mx"
+msgstr "GeoIP · mx（墨西哥）"
+
+msgid "GeoIP · my"
+msgstr "GeoIP · my（马来西亚）"
+
+msgid "GeoIP · no"
+msgstr "GeoIP · no（挪威）"
+
+msgid "GeoIP · nz"
+msgstr "GeoIP · nz（新西兰）"
+
+msgid "GeoIP · ph"
+msgstr "GeoIP · ph（菲律宾）"
+
+msgid "GeoIP · pl"
+msgstr "GeoIP · pl（波兰）"
+
+msgid "GeoIP · pt"
+msgstr "GeoIP · pt（葡萄牙）"
+
+msgid "GeoIP · sa"
+msgstr "GeoIP · sa（沙特阿拉伯）"
+
+msgid "GeoIP · se"
+msgstr "GeoIP · se（瑞典）"
+
+msgid "GeoIP · th"
+msgstr "GeoIP · th（泰国）"
+
+msgid "GeoIP · tr"
+msgstr "GeoIP · tr（土耳其）"
+
+msgid "GeoIP · ua"
+msgstr "GeoIP · ua（乌克兰）"
+
+msgid "GeoIP · vn"
+msgstr "GeoIP · vn（越南）"
+
+msgid "GeoIP · za"
+msgstr "GeoIP · za（南非）"
+
+msgid "1.1.1.2 (Cloudflare-Security)"
+msgstr "1.1.1.2 (Cloudflare 安全过滤)"
+
+msgid "1.1.1.2 (Cloudflare-Security · HTTP/3)"
+msgstr "1.1.1.2 (Cloudflare 安全过滤 · HTTP/3)"
+
+msgid "8.8.4.4 (Google-Backup)"
+msgstr "8.8.4.4 (Google 备用)"
+
+msgid "8.8.4.4 (Google-Backup · HTTP/3)"
+msgstr "8.8.4.4 (Google 备用 · HTTP/3)"
+
+msgid "149.112.112.112 (Quad9-Backup)"
+msgstr "149.112.112.112 (Quad9 备用)"
+
+msgid "208.67.220.220 (OpenDNS-Backup)"
+msgstr "208.67.220.220 (OpenDNS 备用)"
+
+msgid "223.5.5.5 (AliDNS)"
+msgstr "223.5.5.5 (阿里 DNS)"
+
+msgid "223.5.5.5 (AliDNS · HTTP/3)"
+msgstr "223.5.5.5 (阿里 DNS · HTTP/3)"
+
+msgid "223.6.6.6 (AliDNS-Backup)"
+msgstr "223.6.6.6 (阿里 DNS 备用)"
+
+msgid "223.6.6.6 (AliDNS-Backup · HTTP/3)"
+msgstr "223.6.6.6 (阿里 DNS 备用 · HTTP/3)"
+
+msgid "119.29.29.29 (DNSPod)"
+msgstr "119.29.29.29 (腾讯 DNSPod)"
+
+msgid "1.12.12.12 (DNSPod)"
+msgstr "1.12.12.12 (腾讯 DNSPod)"
+
+msgid "120.53.53.53 (DNSPod-Backup)"
+msgstr "120.53.53.53 (腾讯 DNSPod 备用)"
+
+msgid "180.184.1.1 (Volcengine)"
+msgstr "180.184.1.1 (火山引擎 DNS)"
+
+msgid "cloudflare-dns.com (Cloudflare · Domain SNI)"
+msgstr "cloudflare-dns.com (Cloudflare · 域名 SNI)"
+
+msgid "dns.google (Google · Domain SNI)"
+msgstr "dns.google (Google · 域名 SNI)"
+
+msgid "dns.quad9.net (Quad9 · Domain SNI)"
+msgstr "dns.quad9.net (Quad9 · 域名 SNI)"
+
+msgid "dns.alidns.com (AliDNS · 223.5.5.5)"
+msgstr "dns.alidns.com (阿里 DNS · 223.5.5.5)"
+
+msgid "dns.alidns.com (AliDNS-Backup · 223.6.6.6)"
+msgstr "dns.alidns.com (阿里 DNS 备用 · 223.6.6.6)"
+
+msgid "dns.alidns.com (AliDNS · HTTP/3)"
+msgstr "dns.alidns.com (阿里 DNS · HTTP/3)"
+
+msgid "dot.pub (DNSPod · 1.12.12.12)"
+msgstr "dot.pub (腾讯 DNSPod · 1.12.12.12)"
+
+msgid "dot.pub (DNSPod-Backup · 120.53.53.53)"
+msgstr "dot.pub (腾讯 DNSPod 备用 · 120.53.53.53)"
+
+msgid "p0.freedns.controld.com (Control D-Unfiltered)"
+msgstr "p0.freedns.controld.com (Control D · 无过滤)"
+
+msgid "p2.freedns.controld.com (Control D-NoAds)"
+msgstr "p2.freedns.controld.com (Control D · 去广告)"
+
+msgid "unfiltered.adguard-dns.com (AdGuard-Unfiltered)"
+msgstr "unfiltered.adguard-dns.com (AdGuard · 无过滤)"
+
+msgid "unfiltered.adguard-dns.com (AdGuard-Unfiltered · HTTP/3)"
+msgstr "unfiltered.adguard-dns.com (AdGuard · 无过滤 · HTTP/3)"

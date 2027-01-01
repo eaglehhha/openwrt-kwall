@@ -471,8 +471,8 @@ if is_sb_extended then
 	if singbox_tags:find("with_masque") then
 		o = s:option(ListValue, "masque_network", translate("Transport"))
 		o.default = "h3"
-		o:value("h3", "HTTP/3 QUIC (Recommended)")
-		o:value("h2", "HTTP/2 TLS (TCP Fallback)")
+		o:value("h3", translate("HTTP/3 QUIC (Recommended)"))
+		o:value("h2", translate("HTTP/2 TLS (TCP Fallback)"))
 		o:value("h3-l4proxy", "HTTP/3 L4Proxy")
 		o:depends({ protocol = "masque" })
 
@@ -702,10 +702,10 @@ if singbox_tags:find("with_quic") then
 
 	o = s:option(ListValue, "hysteria2_bbr_profile", translate("BBR Congestion Profile"))
 	o.default = ""
-	o:value("", translate("Default") .. " (standard)")
-	o:value("conservative", "conservative")
-	o:value("standard", "standard")
-	o:value("aggressive", "aggressive")
+	o:value("", translate("Default") .. " (" .. translate("standard") .. ")")
+	o:value("conservative", translate("conservative"))
+	o:value("standard", translate("standard"))
+	o:value("aggressive", translate("aggressive"))
 	o:depends({ protocol = "hysteria2" })
 
 	o = s:option(Flag, "hysteria2_disable_chrome_parrot", translate("Disable Chrome QUIC Parrot"),

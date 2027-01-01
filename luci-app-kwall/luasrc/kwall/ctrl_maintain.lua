@@ -1523,7 +1523,7 @@ local function srs_inspector()
 			local st = fpath and fs.stat(fpath) or nil
 			items[#items + 1] = {
 				key = it.key,
-				label = it.label,
+				label = i18n.translate(it.label),
 				group = i18n.translate(it.group),
 				cached = (st ~= nil and (st.size or 0) > 0),
 				size = st and st.size or 0,

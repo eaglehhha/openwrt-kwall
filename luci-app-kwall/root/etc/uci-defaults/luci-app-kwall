@@ -55,8 +55,10 @@ if [ -f "/etc/crontabs/root" ]; then
 	if grep -q "/etc/init.d/kwall restart cron" /etc/crontabs/root 2>/dev/null; then
 		sed -i '\|/etc/init.d/kwall restart cron|d' /etc/crontabs/root 2>/dev/null || true
 	fi
-	if [ "$(grep -c "/usr/share/kwall/app.sh housekeep" /etc/crontabs/root 2>/dev/null || echo 0)" -gt 1 ]; then
-		awk '!(/\/usr\/share\/kwall\/app\.sh[[:space:]]+housekeep/ && seen++)' /etc/crontabs/root > /tmp/.kwl_cron_dedup.$$ 2>/dev/null && mv -f /tmp/.kwl_cron_dedup.$$ /etc/crontabs/root || rm -f /tmp/.kwl_cron_dedup.$$
+	_hk_cnt=$(grep -c "/usr/share/kwall/app.sh housekeep" /etc/crontabs/root 2>/dev/null) || _hk_cnt=0
+	case "$_hk_cnt" in ''|*[!0-9]*) _hk_cnt=0 ;; esac
+	if [ "$_hk_cnt" -gt 1 ]; then
+		awk '!(/\/usr\/share\/kwall\/app\.sh[ \t]+housekeep/ && seen++)' /etc/crontabs/root > /tmp/.kwl_cron_dedup.$$ 2>/dev/null && mv -f /tmp/.kwl_cron_dedup.$$ /etc/crontabs/root || rm -f /tmp/.kwl_cron_dedup.$$
 	fi
 	[ -z "$IPKG_INSTROOT" ] && [ -x /etc/init.d/cron ] && /etc/init.d/cron reload >/dev/null 2>&1 || true
 fi

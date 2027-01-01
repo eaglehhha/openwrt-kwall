@@ -101,7 +101,7 @@ local rs_opt = s:option(DynamicList, "rule_sets", translate("Built-in Rule Sets"
 rs_opt.template = m:template_path("/cbi/nodes_dynamiclist")
 rs_opt.group = {}
 for _, item in ipairs(simple_util.SIMPLE_RULE_SETS) do
-	rs_opt:value(item.key, item.label)
+	rs_opt:value(item.key, translate(item.label))
 	rs_opt.group[#rs_opt.group + 1] = translate(item.group)
 end
 

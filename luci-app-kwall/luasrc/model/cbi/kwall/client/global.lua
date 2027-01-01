@@ -920,13 +920,13 @@ o.validate = l4_dns_validate
 o.default = "1.1.1.1"
 if l4_locked_desc then o.description = l4_locked_desc end
 o:value("1.1.1.1", "1.1.1.1 (Cloudflare)")
-o:value("1.1.1.2", "1.1.1.2 (Cloudflare-Security)")
+o:value("1.1.1.2", translate("1.1.1.2 (Cloudflare-Security)"))
 o:value("8.8.8.8", "8.8.8.8 (Google)")
-o:value("8.8.4.4", "8.8.4.4 (Google-Backup)")
+o:value("8.8.4.4", translate("8.8.4.4 (Google-Backup)"))
 o:value("9.9.9.9", "9.9.9.9 (Quad9)")
-o:value("149.112.112.112", "149.112.112.112 (Quad9-Backup)")
+o:value("149.112.112.112", translate("149.112.112.112 (Quad9-Backup)"))
 o:value("208.67.222.222", "208.67.222.222 (OpenDNS)")
-o:value("208.67.220.220", "208.67.220.220 (OpenDNS-Backup)")
+o:value("208.67.220.220", translate("208.67.220.220 (OpenDNS-Backup)"))
 o:value("94.140.14.14", "94.140.14.14 (AdGuard)")
 bind_remote_l4_depends(o, "outbound")
 o.cfgvalue = function(self, section)
@@ -950,10 +950,10 @@ o.forcewrite = true
 o.validate = l4_dns_validate
 o.default = "223.5.5.5"
 if l4_locked_desc then o.description = l4_locked_desc end
-o:value("223.5.5.5", "223.5.5.5 (AliDNS)")
-o:value("223.6.6.6", "223.6.6.6 (AliDNS-Backup)")
-o:value("119.29.29.29", "119.29.29.29 (DNSPod)")
-o:value("180.184.1.1", "180.184.1.1 (Volcengine)")
+o:value("223.5.5.5", translate("223.5.5.5 (AliDNS)"))
+o:value("223.6.6.6", translate("223.6.6.6 (AliDNS-Backup)"))
+o:value("119.29.29.29", translate("119.29.29.29 (DNSPod)"))
+o:value("180.184.1.1", translate("180.184.1.1 (Volcengine)"))
 o:value("114.114.114.114", "114.114.114.114 (114DNS)")
 bind_remote_l4_depends(o, "returnhome")
 o.cfgvalue = function(self, section)
@@ -979,12 +979,12 @@ if allow_sb_ext_proto then
 o.forcewrite = true
 	o.description = translate("Format: Host[:Port][,IP] or IP[:Port] (optional IP avoids bootstrap DNS lookup)")
 	o:value("1.1.1.1", "1.1.1.1 (Cloudflare)")
-	o:value("1.1.1.2", "1.1.1.2 (Cloudflare-Security)")
+	o:value("1.1.1.2", translate("1.1.1.2 (Cloudflare-Security)"))
 	o:value("8.8.8.8", "8.8.8.8 (Google)")
-	o:value("8.8.4.4", "8.8.4.4 (Google-Backup)")
+	o:value("8.8.4.4", translate("8.8.4.4 (Google-Backup)"))
 	o:value("9.9.9.9", "9.9.9.9 (Quad9)")
 	o:value("dns.adguard-dns.com,94.140.14.14", "dns.adguard-dns.com (AdGuard)")
-	o:value("unfiltered.adguard-dns.com,94.140.14.140", "unfiltered.adguard-dns.com (AdGuard-Unfiltered)")
+	o:value("unfiltered.adguard-dns.com,94.140.14.140", translate("unfiltered.adguard-dns.com (AdGuard-Unfiltered)"))
 	o:value("dns.opendns.com,208.67.222.222", "dns.opendns.com (OpenDNS)")
 	o.default = o.keylist[1]
 	o.validate = dot_doq_validate
@@ -1012,10 +1012,10 @@ o.forcewrite = true
 	o = s:option(Value, "_remote_dns_rh_tls", translate("Remote DNS (DoT)"))
 o.forcewrite = true
 	o.description = translate("Format: Host[:Port][,IP] or IP[:Port] (optional IP avoids bootstrap DNS lookup)")
-	o:value("dns.alidns.com,223.5.5.5", "dns.alidns.com (AliDNS · 223.5.5.5)")
-	o:value("dns.alidns.com,223.6.6.6", "dns.alidns.com (AliDNS-Backup · 223.6.6.6)")
-	o:value("dot.pub,1.12.12.12", "dot.pub (DNSPod · 1.12.12.12)")
-	o:value("dot.pub,120.53.53.53", "dot.pub (DNSPod-Backup · 120.53.53.53)")
+	o:value("dns.alidns.com,223.5.5.5", translate("dns.alidns.com (AliDNS · 223.5.5.5)"))
+	o:value("dns.alidns.com,223.6.6.6", translate("dns.alidns.com (AliDNS-Backup · 223.6.6.6)"))
+	o:value("dot.pub,1.12.12.12", translate("dot.pub (DNSPod · 1.12.12.12)"))
+	o:value("dot.pub,120.53.53.53", translate("dot.pub (DNSPod-Backup · 120.53.53.53)"))
 	o:value("dot.360.cn,101.226.4.6", "dot.360.cn (360DNS · 101.226.4.6)")
 	o.default = o.keylist[1]
 	o.validate = dot_doq_validate
@@ -1046,9 +1046,9 @@ o.forcewrite = true
 o.forcewrite = true
 	o.description = translate("Format: Host[:Port][,IP] or IP[:Port] (optional IP avoids bootstrap DNS lookup)")
 	o:value("dns.adguard-dns.com,94.140.14.14", "dns.adguard-dns.com (AdGuard)")
-	o:value("unfiltered.adguard-dns.com,94.140.14.140", "unfiltered.adguard-dns.com (AdGuard-Unfiltered)")
-	o:value("p0.freedns.controld.com,76.76.2.11", "p0.freedns.controld.com (Control D-Unfiltered)")
-	o:value("p2.freedns.controld.com,76.76.2.11", "p2.freedns.controld.com (Control D-NoAds)")
+	o:value("unfiltered.adguard-dns.com,94.140.14.140", translate("unfiltered.adguard-dns.com (AdGuard-Unfiltered)"))
+	o:value("p0.freedns.controld.com,76.76.2.11", translate("p0.freedns.controld.com (Control D-Unfiltered)"))
+	o:value("p2.freedns.controld.com,76.76.2.11", translate("p2.freedns.controld.com (Control D-NoAds)"))
 	o.default = o.keylist[1]
 	o.validate = dot_doq_validate
 	if is_manual_l4_dns then
@@ -1097,8 +1097,8 @@ o.forcewrite = true
 	o = s:option(Value, "_remote_dns_rh_quic", translate("Remote DNS (DoQ)"))
 o.forcewrite = true
 	o.description = translate("Format: Host[:Port][,IP] or IP[:Port] (optional IP avoids bootstrap DNS lookup)")
-	o:value("dns.alidns.com,223.5.5.5", "dns.alidns.com (AliDNS · 223.5.5.5)")
-	o:value("dns.alidns.com,223.6.6.6", "dns.alidns.com (AliDNS-Backup · 223.6.6.6)")
+	o:value("dns.alidns.com,223.5.5.5", translate("dns.alidns.com (AliDNS · 223.5.5.5)"))
+	o:value("dns.alidns.com,223.6.6.6", translate("dns.alidns.com (AliDNS-Backup · 223.6.6.6)"))
 	o.default = o.keylist[1]
 	o.validate = dot_doq_validate
 	if is_manual_l4_dns then
@@ -1129,16 +1129,16 @@ if has_singbox then
 	o = s:option(Value, "_remote_doh_ob", translate("Remote DNS DoH"))
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
-	o:value("https://cloudflare-dns.com/dns-query,1.1.1.1", "cloudflare-dns.com (Cloudflare · Domain SNI)")
-	o:value("https://dns.google/dns-query,8.8.8.8", "dns.google (Google · Domain SNI)")
-	o:value("https://dns.quad9.net/dns-query,9.9.9.9", "dns.quad9.net (Quad9 · Domain SNI)")
+	o:value("https://cloudflare-dns.com/dns-query,1.1.1.1", translate("cloudflare-dns.com (Cloudflare · Domain SNI)"))
+	o:value("https://dns.google/dns-query,8.8.8.8", translate("dns.google (Google · Domain SNI)"))
+	o:value("https://dns.quad9.net/dns-query,9.9.9.9", translate("dns.quad9.net (Quad9 · Domain SNI)"))
 	o:value("https://1.1.1.1/dns-query", "1.1.1.1 (Cloudflare)")
-	o:value("https://1.1.1.2/dns-query", "1.1.1.2 (Cloudflare-Security)")
+	o:value("https://1.1.1.2/dns-query", translate("1.1.1.2 (Cloudflare-Security)"))
 	o:value("https://8.8.8.8/dns-query", "8.8.8.8 (Google)")
-	o:value("https://8.8.4.4/dns-query", "8.8.4.4 (Google-Backup)")
+	o:value("https://8.8.4.4/dns-query", translate("8.8.4.4 (Google-Backup)"))
 	o:value("https://9.9.9.9/dns-query", "9.9.9.9 (Quad9)")
 	o:value("https://dns.adguard-dns.com/dns-query,94.140.14.14", "dns.adguard-dns.com (AdGuard)")
-	o:value("https://unfiltered.adguard-dns.com/dns-query,94.140.14.140", "unfiltered.adguard-dns.com (AdGuard-Unfiltered)")
+	o:value("https://unfiltered.adguard-dns.com/dns-query,94.140.14.140", translate("unfiltered.adguard-dns.com (AdGuard-Unfiltered)"))
 	o:value("https://doh.opendns.com/dns-query,146.112.41.2", "doh.opendns.com (OpenDNS)")
 	o.default = o.keylist[1]
 	o.validate = doh_validate
@@ -1166,10 +1166,10 @@ o.forcewrite = true
 	o = s:option(Value, "_remote_doh_rh", translate("Remote DNS DoH"))
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
-	o:value("https://223.5.5.5/dns-query", "223.5.5.5 (AliDNS)")
-	o:value("https://223.6.6.6/dns-query", "223.6.6.6 (AliDNS-Backup)")
-	o:value("https://1.12.12.12/dns-query", "1.12.12.12 (DNSPod)")
-	o:value("https://120.53.53.53/dns-query", "120.53.53.53 (DNSPod-Backup)")
+	o:value("https://223.5.5.5/dns-query", translate("223.5.5.5 (AliDNS)"))
+	o:value("https://223.6.6.6/dns-query", translate("223.6.6.6 (AliDNS-Backup)"))
+	o:value("https://1.12.12.12/dns-query", translate("1.12.12.12 (DNSPod)"))
+	o:value("https://120.53.53.53/dns-query", translate("120.53.53.53 (DNSPod-Backup)"))
 	o:value("https://doh.360.cn/dns-query,101.226.4.6", "doh.360.cn (360DNS)")
 	o.default = o.keylist[1]
 	o.validate = doh_validate
@@ -1201,11 +1201,11 @@ o.forcewrite = true
 		o:value("https://cloudflare-dns.com/dns-query,1.1.1.1", "cloudflare-dns.com (Cloudflare · HTTP/3)")
 		o:value("https://dns.google/dns-query,8.8.8.8", "dns.google (Google · HTTP/3)")
 		o:value("https://1.1.1.1/dns-query", "1.1.1.1 (Cloudflare · HTTP/3)")
-		o:value("https://1.1.1.2/dns-query", "1.1.1.2 (Cloudflare-Security · HTTP/3)")
+		o:value("https://1.1.1.2/dns-query", translate("1.1.1.2 (Cloudflare-Security · HTTP/3)"))
 		o:value("https://8.8.8.8/dns-query", "8.8.8.8 (Google · HTTP/3)")
-		o:value("https://8.8.4.4/dns-query", "8.8.4.4 (Google-Backup · HTTP/3)")
+		o:value("https://8.8.4.4/dns-query", translate("8.8.4.4 (Google-Backup · HTTP/3)"))
 		o:value("https://dns.adguard-dns.com/dns-query,94.140.14.14", "dns.adguard-dns.com (AdGuard · HTTP/3)")
-		o:value("https://unfiltered.adguard-dns.com/dns-query,94.140.14.140", "unfiltered.adguard-dns.com (AdGuard-Unfiltered · HTTP/3)")
+		o:value("https://unfiltered.adguard-dns.com/dns-query,94.140.14.140", translate("unfiltered.adguard-dns.com (AdGuard-Unfiltered · HTTP/3)"))
 		o.default = o.keylist[1]
 		o.validate = doh_validate
 		if is_manual_l4_dns then
@@ -1232,9 +1232,9 @@ o.forcewrite = true
 		o = s:option(Value, "_remote_doh3_rh", translate("Remote DNS DoH"))
 o.forcewrite = true
 		o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
-		o:value("https://223.5.5.5/dns-query", "223.5.5.5 (AliDNS · HTTP/3)")
-		o:value("https://223.6.6.6/dns-query", "223.6.6.6 (AliDNS-Backup · HTTP/3)")
-		o:value("https://dns.alidns.com/dns-query,223.5.5.5", "dns.alidns.com (AliDNS · HTTP/3)")
+		o:value("https://223.5.5.5/dns-query", translate("223.5.5.5 (AliDNS · HTTP/3)"))
+		o:value("https://223.6.6.6/dns-query", translate("223.6.6.6 (AliDNS-Backup · HTTP/3)"))
+		o:value("https://dns.alidns.com/dns-query,223.5.5.5", translate("dns.alidns.com (AliDNS · HTTP/3)"))
 		o.default = o.keylist[1]
 		o.validate = doh_validate
 		if is_manual_l4_dns then
@@ -1276,10 +1276,10 @@ o = s:option(Value, "_direct_dns_ob_l4", translate("Direct DNS"))
 o.forcewrite = true
 o.validate = l4_dns_validate
 o.default = "223.5.5.5"
-o:value("223.5.5.5", "223.5.5.5 (AliDNS)")
-o:value("223.6.6.6", "223.6.6.6 (AliDNS-Backup)")
-o:value("119.29.29.29", "119.29.29.29 (DNSPod)")
-o:value("180.184.1.1", "180.184.1.1 (Volcengine)")
+o:value("223.5.5.5", translate("223.5.5.5 (AliDNS)"))
+o:value("223.6.6.6", translate("223.6.6.6 (AliDNS-Backup)"))
+o:value("119.29.29.29", translate("119.29.29.29 (DNSPod)"))
+o:value("180.184.1.1", translate("180.184.1.1 (Volcengine)"))
 o:value("114.114.114.114", "114.114.114.114 (114DNS)")
 o:depends({ network_mode = "outbound", direct_dns_mode = "udp" })
 o:depends({ network_mode = "outbound", direct_dns_mode = "tcp" })
@@ -1306,9 +1306,9 @@ o.forcewrite = true
 o.validate = l4_dns_validate
 o.default = "1.1.1.1"
 o:value("1.1.1.1", "1.1.1.1 (Cloudflare)")
-o:value("1.1.1.2", "1.1.1.2 (Cloudflare-Security)")
+o:value("1.1.1.2", translate("1.1.1.2 (Cloudflare-Security)"))
 o:value("8.8.8.8", "8.8.8.8 (Google)")
-o:value("8.8.4.4", "8.8.4.4 (Google-Backup)")
+o:value("8.8.4.4", translate("8.8.4.4 (Google-Backup)"))
 o:value("9.9.9.9", "9.9.9.9 (Quad9)")
 o:value("208.67.222.222", "208.67.222.222 (OpenDNS)")
 o:value("94.140.14.14", "94.140.14.14 (AdGuard)")
@@ -1334,10 +1334,10 @@ if has_singbox then
 	o = s:option(Value, "_direct_doh_ob", translate("Direct DNS DoH"))
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
-	o:value("https://223.5.5.5/dns-query", "223.5.5.5 (AliDNS)")
-	o:value("https://223.6.6.6/dns-query", "223.6.6.6 (AliDNS-Backup)")
-	o:value("https://1.12.12.12/dns-query", "1.12.12.12 (DNSPod)")
-	o:value("https://120.53.53.53/dns-query", "120.53.53.53 (DNSPod-Backup)")
+	o:value("https://223.5.5.5/dns-query", translate("223.5.5.5 (AliDNS)"))
+	o:value("https://223.6.6.6/dns-query", translate("223.6.6.6 (AliDNS-Backup)"))
+	o:value("https://1.12.12.12/dns-query", translate("1.12.12.12 (DNSPod)"))
+	o:value("https://120.53.53.53/dns-query", translate("120.53.53.53 (DNSPod-Backup)"))
 	o:value("https://doh.360.cn/dns-query,101.226.4.6", "doh.360.cn (360DNS)")
 	o.default = o.keylist[1]
 	o.validate = doh_validate
@@ -1362,7 +1362,7 @@ o.forcewrite = true
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
 	o:value("https://1.1.1.1/dns-query", "1.1.1.1 (Cloudflare)")
-	o:value("https://1.1.1.2/dns-query", "1.1.1.2 (Cloudflare-Security)")
+	o:value("https://1.1.1.2/dns-query", translate("1.1.1.2 (Cloudflare-Security)"))
 	o:value("https://8.8.8.8/dns-query", "8.8.8.8 (Google)")
 	o:value("https://9.9.9.9/dns-query", "9.9.9.9 (Quad9)")
 	o:value("https://dns.adguard-dns.com/dns-query,94.140.14.14", "dns.adguard-dns.com (AdGuard)")
@@ -1389,9 +1389,9 @@ o.forcewrite = true
 	o = s:option(Value, "_direct_doh3_ob", translate("Direct DNS DoH"))
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
-	o:value("https://223.5.5.5/dns-query", "223.5.5.5 (AliDNS · HTTP/3)")
-	o:value("https://223.6.6.6/dns-query", "223.6.6.6 (AliDNS-Backup · HTTP/3)")
-	o:value("https://dns.alidns.com/dns-query,223.5.5.5", "dns.alidns.com (AliDNS · HTTP/3)")
+	o:value("https://223.5.5.5/dns-query", translate("223.5.5.5 (AliDNS · HTTP/3)"))
+	o:value("https://223.6.6.6/dns-query", translate("223.6.6.6 (AliDNS-Backup · HTTP/3)"))
+	o:value("https://dns.alidns.com/dns-query,223.5.5.5", translate("dns.alidns.com (AliDNS · HTTP/3)"))
 	o.default = o.keylist[1]
 	o.validate = doh_validate
 	o:depends({ network_mode = "outbound", direct_dns_mode = "http3" })
@@ -1415,7 +1415,7 @@ o.forcewrite = true
 o.forcewrite = true
 	o.description = translate("Format: URL[,IP] (optional IP to map the domain in the URL)")
 	o:value("https://1.1.1.1/dns-query", "1.1.1.1 (Cloudflare · HTTP/3)")
-	o:value("https://1.1.1.2/dns-query", "1.1.1.2 (Cloudflare-Security · HTTP/3)")
+	o:value("https://1.1.1.2/dns-query", translate("1.1.1.2 (Cloudflare-Security · HTTP/3)"))
 	o:value("https://8.8.8.8/dns-query", "8.8.8.8 (Google · HTTP/3)")
 	o:value("https://dns.adguard-dns.com/dns-query,94.140.14.14", "dns.adguard-dns.com (AdGuard · HTTP/3)")
 	o.default = o.keylist[1]
