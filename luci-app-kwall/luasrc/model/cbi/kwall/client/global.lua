@@ -322,28 +322,32 @@ function m.on_before_save(self)
 				end
 			end
 		end
-		local r_dns = (self:get(gsec, "remote_dns") or "1.1.1.1"):match("^([^,:#]+)")
-		if not r_dns or OVERSEAS_REMOTE_DNS[r_dns] or is_overseas_endpoint(r_dns) then
+		local flipped_to_rh = (prev_network_mode ~= "returnhome")
+		local raw_rdns = api.trim(self:get(gsec, "remote_dns") or "")
+		local r_dns = raw_rdns:match("^([^,:#]+)")
+		if raw_rdns == "" or (flipped_to_rh and (OVERSEAS_REMOTE_DNS[r_dns] or is_overseas_endpoint(r_dns))) then
 			self:set(gsec, "remote_dns", "223.5.5.5")
 		elseif PLAIN_53_INCOMPATIBLE_CN[r_dns] then
 			self:set(gsec, "remote_dns", PLAIN_53_INCOMPATIBLE_CN[r_dns])
 		end
-		local v2p = self:get(gsec, "v2ray_dns_mode") or "doh"
-		local r_dot = self:get(gsec, "remote_dns_dot") or ""
-		if r_dot ~= "" and ((v2p == "quic" and is_doq_unsupported(r_dot, true)) or (v2p ~= "quic" and is_dot_unsupported(r_dot, true))) then
+		local r_dot = api.trim(self:get(gsec, "remote_dns_dot") or "")
+		if flipped_to_rh and r_dot ~= "" and is_overseas_endpoint(r_dot) then
 			self:set(gsec, "remote_dns_dot", "dns.alidns.com,223.5.5.5")
 		end
+		local r_doq = api.trim(self:get(gsec, "remote_dns_doq") or "")
+		if flipped_to_rh and r_doq ~= "" and is_overseas_endpoint(r_doq) then
+			self:set(gsec, "remote_dns_doq", "dns.alidns.com,223.5.5.5")
+		end
 		local r_doh = trim_doh(self:get(gsec, "remote_dns_doh") or "")
-		if is_overseas_doh(r_doh) or (v2p == "http3" and is_doh3_unsupported(r_doh)) then
+		if r_doh == "" or (flipped_to_rh and is_overseas_doh(r_doh)) then
 			self:set(gsec, "remote_dns_doh", "https://223.5.5.5/dns-query")
 		end
 		local d_dns = (self:get(gsec, "direct_dns") or ""):match("^([^,:#]+)")
-		if d_dns and (DOMESTIC_DNS_IPS[d_dns] or is_domestic_endpoint(d_dns)) then
+		if flipped_to_rh and d_dns and (DOMESTIC_DNS_IPS[d_dns] or is_domestic_endpoint(d_dns)) then
 			self:set(gsec, "direct_dns", "1.1.1.1")
 		end
-		local ddm = self:get(gsec, "direct_dns_mode") or ""
 		local d_doh = trim_doh(self:get(gsec, "direct_dns_doh") or "")
-		if is_domestic_doh(d_doh) or (ddm == "http3" and d_doh ~= "" and is_doh3_unsupported(d_doh)) then
+		if flipped_to_rh and is_domestic_doh(d_doh) then
 			self:set(gsec, "direct_dns_doh", "https://1.1.1.1/dns-query")
 		end
 		if prev_network_mode ~= "returnhome" then
@@ -376,26 +380,30 @@ function m.on_before_save(self)
 				self:set(gsec, "udp_proxy_mode", "proxy")
 			end
 		end
-		local r_dns = (self:get(gsec, "remote_dns") or ""):match("^([^,:#]+)")
-		if not r_dns or DOMESTIC_DNS_IPS[r_dns] or is_domestic_endpoint(r_dns) then
+		local flipped_to_ob = (prev_network_mode == "returnhome")
+		local raw_rdns = api.trim(self:get(gsec, "remote_dns") or "")
+		local r_dns = raw_rdns:match("^([^,:#]+)")
+		if raw_rdns == "" or (flipped_to_ob and (DOMESTIC_DNS_IPS[r_dns] or is_domestic_endpoint(r_dns))) then
 			self:set(gsec, "remote_dns", "1.1.1.1")
 		end
-		local v2p = self:get(gsec, "v2ray_dns_mode") or "doh"
-		local r_dot = self:get(gsec, "remote_dns_dot") or ""
-		if r_dot ~= "" and ((v2p == "quic" and is_doq_unsupported(r_dot, false)) or (v2p ~= "quic" and is_dot_unsupported(r_dot, false))) then
-			self:set(gsec, "remote_dns_dot", (v2p == "quic") and "dns.adguard-dns.com,94.140.14.14" or "1.1.1.1")
+		local r_dot = api.trim(self:get(gsec, "remote_dns_dot") or "")
+		if flipped_to_ob and r_dot ~= "" and is_domestic_endpoint(r_dot) then
+			self:set(gsec, "remote_dns_dot", "1.1.1.1")
+		end
+		local r_doq = api.trim(self:get(gsec, "remote_dns_doq") or "")
+		if flipped_to_ob and r_doq ~= "" and is_domestic_endpoint(r_doq) then
+			self:set(gsec, "remote_dns_doq", "dns.adguard-dns.com,94.140.14.14")
 		end
 		local r_doh = trim_doh(self:get(gsec, "remote_dns_doh") or "")
-		if r_doh == "" or is_domestic_doh(r_doh) or (v2p == "http3" and is_doh3_unsupported(r_doh)) then
+		if r_doh == "" or (flipped_to_ob and is_domestic_doh(r_doh)) then
 			self:set(gsec, "remote_dns_doh", "https://cloudflare-dns.com/dns-query,1.1.1.1")
 		end
 		local d_dns = (self:get(gsec, "direct_dns") or ""):match("^([^,:#]+)")
-		if d_dns and (OVERSEAS_REMOTE_DNS[d_dns] or is_overseas_endpoint(d_dns)) then
+		if flipped_to_ob and d_dns and (OVERSEAS_REMOTE_DNS[d_dns] or is_overseas_endpoint(d_dns)) then
 			self:set(gsec, "direct_dns", "223.5.5.5")
 		end
-		local ddm = self:get(gsec, "direct_dns_mode") or ""
 		local d_doh = trim_doh(self:get(gsec, "direct_dns_doh") or "")
-		if d_doh ~= "" and (is_overseas_doh(d_doh) or (ddm == "http3" and is_doh3_unsupported(d_doh))) then
+		if flipped_to_ob and d_doh ~= "" and is_overseas_doh(d_doh) then
 			self:set(gsec, "direct_dns_doh", "https://223.5.5.5/dns-query")
 		end
 		if prev_network_mode == "returnhome" then
@@ -1048,17 +1056,39 @@ o.forcewrite = true
 	else
 		o:depends({ network_mode = "outbound", v2ray_dns_mode = "quic" })
 	end
+	local LEGACY_DOT_ONLY_DEFAULTS = {
+		["1.1.1.1"] = true, ["1.0.0.1"] = true, ["one.one.one.one"] = true, ["cloudflare-dns.com"] = true,
+		["8.8.8.8"] = true, ["8.8.4.4"] = true, ["dns.google"] = true,
+		["9.9.9.9"] = true, ["149.112.112.112"] = true, ["dns.quad9.net"] = true,
+		["208.67.222.222"] = true, ["208.67.220.220"] = true, ["dns.opendns.com"] = true,
+		["1.12.12.12"] = true, ["120.53.53.53"] = true, ["dot.pub"] = true, ["doh.pub"] = true,
+		["119.29.29.29"] = true, ["114.114.114.114"] = true, ["180.184.1.1"] = true,
+	}
+	local function read_saved_doq_with_legacy_inherit(section)
+		local v = api.trim(m:get(section, "remote_dns_doq") or "")
+		if v ~= "" then return v end
+		if (m:get(section, "v2ray_dns_mode") or "") == "quic" then
+			local leg = api.trim(m:get(section, "remote_dns_dot") or "")
+			local h = (leg:match("^([^,:#]+)") or ""):lower()
+			if leg ~= "" and not LEGACY_DOT_ONLY_DEFAULTS[h] then
+				return leg
+			end
+		end
+		return ""
+	end
 	o.cfgvalue = function(self, section)
-		local v = api.trim(m:get(section, "remote_dns_dot") or "")
-		if is_doq_unsupported(v, false) then
+		local v = read_saved_doq_with_legacy_inherit(section)
+		if v == "94.140.14.14" then return "dns.adguard-dns.com,94.140.14.14" end
+		if v == "94.140.14.140" then return "unfiltered.adguard-dns.com,94.140.14.140" end
+		if v == "" or (get_active_form_scenario(section) ~= "outbound" and is_domestic_endpoint(v)) then
 			return self.default
 		end
 		return v
 	end
 	o.write = function(self, section, value)
 		if get_active_form_scenario(section) ~= "outbound" or get_active_remote_proto_class(section) ~= "quic" then return end
-		if m:get(section, "remote_dns_dot") ~= value then self.map.changed = true end
-		m:set(section, "remote_dns_dot", value)
+		if m:get(section, "remote_dns_doq") ~= value then self.map.changed = true end
+		m:set(section, "remote_dns_doq", value)
 		m:set(section, "remote_dns", dot_to_plain_ip(value, false))
 	end
 	o.remove = function() end
@@ -1077,16 +1107,18 @@ o.forcewrite = true
 		o:depends({ network_mode = "returnhome", v2ray_dns_mode = "quic" })
 	end
 	o.cfgvalue = function(self, section)
-		local v = api.trim(m:get(section, "remote_dns_dot") or "")
-		if is_doq_unsupported(v, true) then
+		local v = read_saved_doq_with_legacy_inherit(section)
+		if v == "223.5.5.5" then return "dns.alidns.com,223.5.5.5" end
+		if v == "223.6.6.6" then return "dns.alidns.com,223.6.6.6" end
+		if v == "" or (get_active_form_scenario(section) ~= "returnhome" and is_overseas_endpoint(v)) then
 			return self.default
 		end
 		return v
 	end
 	o.write = function(self, section, value)
 		if get_active_form_scenario(section) ~= "returnhome" or get_active_remote_proto_class(section) ~= "quic" then return end
-		if m:get(section, "remote_dns_dot") ~= value then self.map.changed = true end
-		m:set(section, "remote_dns_dot", value)
+		if m:get(section, "remote_dns_doq") ~= value then self.map.changed = true end
+		m:set(section, "remote_dns_doq", value)
 		m:set(section, "remote_dns", dot_to_plain_ip(value, true))
 	end
 	o.remove = function() end
@@ -1183,7 +1215,7 @@ o.forcewrite = true
 		end
 		o.cfgvalue = function(self, section)
 			local v = trim_doh(m:get(section, "remote_dns_doh") or "")
-			if v == "" or is_domestic_doh(v) or is_doh3_unsupported(v) then
+			if v == "" or (get_active_form_scenario(section) ~= "outbound" and is_domestic_doh(v)) then
 				return self.default
 			end
 			return v
@@ -1212,7 +1244,7 @@ o.forcewrite = true
 		end
 		o.cfgvalue = function(self, section)
 			local v = trim_doh(m:get(section, "remote_dns_doh") or "")
-			if v == "" or is_overseas_doh(v) or is_doh3_unsupported(v) then
+			if v == "" or (get_active_form_scenario(section) ~= "returnhome" and is_overseas_doh(v)) then
 				return self.default
 			end
 			return v
@@ -1365,7 +1397,7 @@ o.forcewrite = true
 	o:depends({ network_mode = "outbound", direct_dns_mode = "http3" })
 	o.cfgvalue = function(self, section)
 		local v = trim_doh(m:get(section, "direct_dns_doh") or "")
-		if v == "" or is_overseas_doh(v) or is_doh3_unsupported(v) then
+		if v == "" or (get_active_form_scenario(section) ~= "returnhome" and is_overseas_doh(v)) then
 			return self.default
 		end
 		return v
@@ -1391,7 +1423,7 @@ o.forcewrite = true
 	o:depends({ network_mode = "returnhome", direct_dns_mode = "http3" })
 	o.cfgvalue = function(self, section)
 		local v = trim_doh(m:get(section, "direct_dns_doh") or "")
-		if v == "" or is_domestic_doh(v) or is_doh3_unsupported(v) then
+		if v == "" or (get_active_form_scenario(section) ~= "outbound" and is_domestic_doh(v)) then
 			return self.default
 		end
 		return v

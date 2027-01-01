@@ -1,29 +1,20 @@
 <%
 local map = self.map
 local api = map.api
-local _pw_ver = pcdata(api.get_version()) .. ".r113"
+local _pw_ver = pcdata(api.get_version())
 local _shunt_parent = api.finded_com("sing-box") and "simple_shunt" or "rule"
 local _srv_parent = api.is_server_menu_visible() and "server" or "other"
 -%>
 <!-- map header -->
 <link rel="stylesheet" href="<%=resource%>/view/<%=api.appname%>/pw-native.css?v=<%=_pw_ver%>" />
+<script src="<%=resource%>/view/<%=api.appname%>/kwall-core.js?v=<%=_pw_ver%>"></script>
 <script src="<%=resource%>/view/<%=api.appname%>/pw-native.js?v=<%=_pw_ver%>"></script>
 <script src="<%=resource%>/view/<%=api.appname%>/cbi.js?v=<%=_pw_ver%>"></script>
 <script src="<%=resource%>/view/<%=api.appname%>/func.js?v=<%=_pw_ver%>"></script>
 
 <script type="text/javascript">
 	//<![CDATA[
-	window.KW_GSEARCH_I18N = {
-		btn: "<%:Search Settings%>",
-		btn_tip: "<%:Quickly search & jump to any KWall setting (Ctrl+K or /)%>",
-		title: "<%:Global Settings Quick Jump%>",
-		placeholder: "<%:Search any setting or keyword (e.g. FakeDNS, TUN, QUIC, AdGuard, WARP, QR)...%>",
-		nav_hint: "<%:Navigate · Enter to jump & auto-expand · Esc to close%>",
-		empty: "<%:No matching settings found. Try keywords like DNS, TUN, QUIC, or Shunt.%>",
-		draft_found: "<%:Unsaved edit draft found in current session%>",
-		draft_restore: "<%:Restore Draft%>",
-		draft_discard: "<%:Discard%>"
-	};
+	window.KW_DRAFT_I18N = { found: "<%:Unsaved edit draft found in current session%>", restore: "<%:Restore Draft%>", discard: "<%:Discard%>" };
 	(function() {
 		var APP = "<%=api.appname%>";
 		var PARENT_TAB_MAP = {
@@ -144,6 +135,7 @@ local _srv_parent = api.is_server_menu_visible() and "server" or "other"
 			var cur = parseInt(sessionStorage.getItem("kwl_state_rev") || "1", 10) || 1;
 			var nxt = String(cur + 1);
 			sessionStorage.setItem("kwl_state_rev", nxt);
+			sessionStorage.removeItem("kwl_swr_node_ov");
 			return nxt;
 		} catch (e) {
 			return String(Date.now());
